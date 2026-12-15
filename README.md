@@ -110,8 +110,22 @@ circle around the hand (developed with a Pixel 9 Pro XL's ultrawide camera, one 
 
 </details>
 
+## Citation
+
+If you use KnittedHand, please cite it (GitHub's **Cite this repository** button gives other formats):
+
+```bibtex
+@software{knittedhand,
+  author = {colingalbraith},
+  title  = {KnittedHand: Phone Photos to a Watertight, To-Scale 3D Hand Mesh},
+  year   = {2026},
+  url    = {https://github.com/colingalbraith/KnittedHand}
+}
+```
+
 ## License
 
-PolyForm Noncommercial 1.0.0, see [`LICENSE.md`](LICENSE.md). Uses [gsplat](https://github.com/nerfstudio-project/gsplat),
-[SAM 2](https://github.com/facebookresearch/sam2) and [MediaPipe](https://github.com/google-ai-edge/mediapipe)
-(Apache 2.0).
+[PolyForm Noncommercial 1.0.0](LICENSE.md): free for research, teaching and personal projects, keeping the
+`Required Notice` credit line. Commercial use needs permission; open an issue to ask. Uses
+[gsplat](https://github.com/nerfstudio-project/gsplat), [SAM 2](https://github.com/facebookresearch/sam2) and
+[MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0).

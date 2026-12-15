@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use KnittedHand, please cite it as below."
+title: "KnittedHand: Phone Photos to a Watertight, To-Scale 3D Hand Mesh"
+type: software
+authors:
+  - alias: colingalbraith
+repository-code: "https://github.com/colingalbraith/KnittedHand"
+license: PolyForm-Noncommercial-1.0.0
+date-released: 2026-12-15
