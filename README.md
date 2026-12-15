@@ -3,7 +3,7 @@
 # 🧶 KnittedHand 🧶
 ### Phone Photos → Watertight, To-Scale 3D Hand Mesh
 
-<img src="docs/turntable.gif" width="349" alt="The example result, example/hand.ply, turning">
+<img src="docs/turntable.gif" width="353" alt="The example result, example/hand.ply, turning">
 
 </div>
 
