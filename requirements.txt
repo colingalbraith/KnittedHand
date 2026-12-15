@@ -1,0 +1,20 @@
+# Python 3.10, NVIDIA GPU. PyTorch, gsplat, sam2 and mediapipe need special install steps: see README.md.
+numpy>=1.26
+opencv-python>=4.10,<5
+pillow
+open3d>=0.19
+scipy
+scikit-image
+# needed by gsplat / sam2 / mediapipe, which are installed without their own dependency resolution
+jaxtyping
+rich
+ninja
+wheel
+setuptools
+hydra-core
+iopath
+tqdm
+huggingface_hub
+absl-py
+flatbuffers
+matplotlib
