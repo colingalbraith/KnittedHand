@@ -1,14 +1,12 @@
 .venv/
 __pycache__/
 
-# Stage cache, rebuilt by run.py (which deletes it on every full run)
+# Written by run.py: the stage cache and the results (example/ holds a finished one)
 work/
-backup/
-
-# Downloaded on first run by masks.py
-models/
-
-# Rebuilt by run.py; hand.ply is kept as the example result
+hand.ply
 hand.obj
 hand.stl
 hand_scan.ply
+
+# Downloaded on first run by masks.py
+models/

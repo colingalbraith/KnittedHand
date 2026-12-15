@@ -3,7 +3,7 @@
 # 🧶 KnittedHand 🧶
 ### Phone Photos → Watertight, To-Scale 3D Hand Mesh
 
-<img src="docs/hand.jpg" width="900" alt="The example result, hand.ply: palm, three-quarter and back views">
+<img src="docs/turntable.gif" width="349" alt="The example result, example/hand.ply, turning">
 
 </div>
 
@@ -18,6 +18,18 @@ millimetres. It is the starting point for knitting a glove that fits that hand.
 ![MediaPipe](https://img.shields.io/badge/MediaPipe-hands-0097A7?logo=google&logoColor=white)
 ![Open3D](https://img.shields.io/badge/Open3D-0.20-1F6FEB)
 ![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial-orange)
+
+## Quick start
+
+```bat
+git clone https://github.com/colingalbraith/KnittedHand
+cd KnittedHand
+:: one-time setup: see Setup below
+.venv\Scripts\python run.py path\to\photos
+```
+
+This writes `hand.ply`, `hand.obj`, `hand.stl` (the solid) and `hand_scan.ply` (the measured surface) next to
+`run.py`. To just look at a result, open [`example/hand.ply`](example/hand.ply) in MeshLab or Blender.
 
 ## How it works
 
@@ -41,7 +53,8 @@ flowchart LR
 | open where no camera could see | grey measured · **orange** filled · **blue** cut | closed, smoothed, coloured |
 
 **Result** on the example photos: 69 of 80 photos used, 469k triangles, **0 holes**, 333 cm³, and **95%** of the
-surface measured (0.6% filled in, 5% flat cuts). About 30 minutes on an RTX 3080.
+surface measured (0.6% filled in, 5% flat cuts). About 30 minutes on an RTX 3080. Each step caches its results in
+`work\`, so one step can be re-run on its own, e.g. `python solid.py`.
 
 ## Setup
 
@@ -65,22 +78,34 @@ set SAM2_BUILD_CUDA=0
 
 PyTorch 2.5.1 with CUDA 12.1 is taken from the system Python here.
 
-## Usage
+## Taking the photos
 
-```bat
-.venv\Scripts\python run.py path\to\photos
-```
-
-Writes `hand.ply`, `hand.obj`, `hand.stl` (the solid) and `hand_scan.ply` (the measured surface). Each step caches
-its results in `work\`, so one step can be re-run on its own, e.g. `python solid.py`.
-
-**Taking the photos:** print a [calib.io](https://calib.io/pages/camera-calibration-pattern-generator) checkerboard
-of 18 × 25 squares, 7.5 mm each. Rest the fingertips on the middle of it and take about 80 photos in one smooth
-circle around the hand (developed with a Pixel 9 Pro XL's ultrawide camera, one photo every 0.5 s).
+Print a [calib.io](https://calib.io/pages/camera-calibration-pattern-generator) checkerboard of 18 × 25 squares,
+7.5 mm each. Rest the fingertips on the middle of it and take about 80 photos in one smooth circle around the hand
+(developed with a Pixel 9 Pro XL's ultrawide camera, one photo every 0.5 s).
 
 > [!IMPORTANT]
 > Not yet checked against tape or caliper measurements, and so far developed on one hand and one phone. The
 > fingertips come out about 1.5 mm above the board, and spots no camera saw are filled in, not measured.
+
+## Project layout
+
+```
+KnittedHand/
+├── run.py              runs the four steps in order
+├── calib.py            1 · camera positions from the checkerboard
+├── masks.py            2 · hand outlines (MediaPipe + SAM 2.1)
+├── splat.py            3 · 2D Gaussian splatting + depth fusion
+├── solid.py            4 · cut, fill, smooth, close
+├── example/hand.ply    the result from the example photos
+├── docs/               README images
+├── requirements.txt
+├── CITATION.cff
+└── LICENSE.md
+```
+
+Running it adds `work\` (the step cache), `models\` (the MediaPipe hand model) and the `hand.*` results; git
+ignores all three.
 
 <details>
 <summary><b>Settings</b></summary>
