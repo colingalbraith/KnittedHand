@@ -4,7 +4,7 @@ A Poisson surface over the scan fills the spots no camera saw. Its signed distan
 two half-spaces (across the forearm just past the wrist, and the board) and re-meshed with marching cubes,
 so the cuts come out as flat caps and the result is closed by construction.
 
-Writes hand.ply / hand.obj / hand.stl (solid) and hand_scan.ply (the measured surface, with its holes)."""
+Writes output/hand.ply / .obj / .stl (solid) and output/hand_scan.ply (the measured surface, with its holes)."""
 import json
 from pathlib import Path
 import numpy as np
@@ -15,8 +15,9 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import Delaunay, cKDTree
 from skimage.measure import marching_cubes
 
-ROOT = Path(__file__).parent
-WORK = ROOT / "work"
+ROOT = Path(__file__).parent.parent
+OUT = ROOT / "output"  # results, cache and downloaded model; git ignores it
+WORK = OUT / "work"
 WRIST_MARGIN = 20.0  # mm of forearm kept past the wrist joint
 VOXEL = 0.5  # mm, solid mesh detail
 FILLED = 1.0  # mm: solid surface farther than this from the scan was filled in, not measured
@@ -124,8 +125,8 @@ def main():
     filled = ~on_cut & (gap.compute_distance(o3d.core.Tensor(c.astype(np.float32))).numpy() > FILLED)
 
     for ext in ("ply", "obj", "stl"):  # ply/obj keep vertex colour; stl is geometry only
-        o3d.io.write_triangle_mesh(str(ROOT / f"hand.{ext}"), solid)
-    o3d.io.write_triangle_mesh(str(ROOT / "hand_scan.ply"), scan)
+        o3d.io.write_triangle_mesh(str(OUT / f"hand.{ext}"), solid)
+    o3d.io.write_triangle_mesh(str(OUT / "hand_scan.ply"), scan)
     bb = solid.get_axis_aligned_bounding_box().get_extent()
     closed = solid.is_edge_manifold(allow_boundary_edges=False) and solid.is_vertex_manifold()
     print(f"scan: {count_holes(scan)} holes -> solid: {count_holes(solid)} holes, watertight={closed}, "

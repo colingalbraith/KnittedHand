@@ -12,8 +12,9 @@ from PIL import Image
 from sam2.sam2_video_predictor import SAM2VideoPredictor
 from calib import NX, NY, SQUARE
 
-ROOT = Path(__file__).parent
-WORK, MODEL = ROOT / "work", ROOT / "models/hand_landmarker.task"
+ROOT = Path(__file__).parent.parent
+OUT = ROOT / "output"  # results, cache and downloaded model; git ignores it
+WORK, MODEL = OUT / "work", OUT / "models" / "hand_landmarker.task"
 MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task"
 BOARD_CENTRE = np.array([(NX - 1) * SQUARE / 2, (NY - 1) * SQUARE / 2, 0.0])  # mm
 TIPS = [4, 8, 12, 16, 20]  # MediaPipe fingertip keypoints
@@ -22,7 +23,7 @@ TIPS = [4, 8, 12, 16, 20]  # MediaPipe fingertip keypoints
 def find_hand(cams):
     """{frame index: (score, 21 keypoints)} for the hand whose fingertips are near the board centre."""
     if not MODEL.exists():
-        MODEL.parent.mkdir(exist_ok=True)
+        MODEL.parent.mkdir(parents=True, exist_ok=True)
         urllib.request.urlretrieve(MODEL_URL, MODEL)
     K, found = np.array(cams["K"]), {}
     options = vision.HandLandmarkerOptions(base_options=BaseOptions(model_asset_path=str(MODEL)), num_hands=4)

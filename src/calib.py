@@ -12,8 +12,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-ROOT = Path(__file__).parent
-WORK = ROOT / "work"
+ROOT = Path(__file__).parent.parent
+OUT = ROOT / "output"  # results, cache and downloaded model; git ignores it
+WORK = OUT / "work"
 SQUARE, NX, NY = 7.5, 24, 17  # mm; inner corners along the long / short side of the board
 SCALE = 0.5  # 4032x3024 -> 2016x1512
 SCORE_PER_MM = 5.0  # image-score points worth 1 mm/frame^2 of camera acceleration
@@ -128,4 +129,4 @@ def main(src):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "hands")
+    main(Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "example" / "photos")

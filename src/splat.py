@@ -10,8 +10,9 @@ from PIL import Image
 from gsplat import rasterization_2dgs
 from gsplat.strategy import DefaultStrategy
 
-ROOT = Path(__file__).parent
-WORK, ITERS, dev = ROOT / "work", 15_000, "cuda"
+ROOT = Path(__file__).parent.parent
+OUT = ROOT / "output"  # results, cache and downloaded model; git ignores it
+WORK, ITERS, dev = OUT / "work", 15_000, "cuda"
 KEEP, VOXEL = 260.0, 0.75  # mm: size of the cube kept around the hand (sets how much forearm), mesh detail
 torch.manual_seed(0)
 

@@ -29,7 +29,7 @@ cd KnittedHand
 ```
 
 This rebuilds the example hand from its 80 photos and writes `hand.ply`, `hand.obj`, `hand.stl` (the solid) and
-`hand_scan.ply` (the measured surface) next to `run.py`. For your own hand, pass your own photo folder. To just look
+`hand_scan.ply` (the measured surface) to `output\`. For your own hand, pass your own photo folder. To just look
 at a result, open [`example/hand.ply`](example/hand.ply) in MeshLab or Blender.
 
 The example photos are blurred everywhere except the checkerboard and the hand, since the room had other people in
@@ -48,10 +48,10 @@ flowchart LR
     E --> F["✋ hand.ply / .obj / .stl"]
 ```
 
-1. **`calib.py`** finds the checkerboard under the hand in every photo and solves the lens and each camera position in mm. Fingers hide part of the board, so it matches what's visible against the full board and keeps the camera path smooth.
-2. **`masks.py`** finds the hand with MediaPipe and outlines it in every photo with SAM 2.1.
-3. **`splat.py`** fits 2D Gaussian splats to the outlined photos and fuses their depth into one surface.
-4. **`solid.py`** cuts past the wrist and at the board, fills the holes, smooths the noise and rebuilds the mesh closed.
+1. **`src/calib.py`** finds the checkerboard under the hand in every photo and solves the lens and each camera position in mm. Fingers hide part of the board, so it matches what's visible against the full board and keeps the camera path smooth.
+2. **`src/masks.py`** finds the hand with MediaPipe and outlines it in every photo with SAM 2.1.
+3. **`src/splat.py`** fits 2D Gaussian splats to the outlined photos and fuses their depth into one surface.
+4. **`src/solid.py`** cuts past the wrist and at the board, fills the holes, smooths the noise and rebuilds the mesh closed.
 
 | Measured surface | Filled in | Watertight solid |
 |:---:|:---:|:---:|
@@ -60,7 +60,7 @@ flowchart LR
 
 **Result** on the example photos: 61 of 80 photos used, 472k triangles, **0 holes**, 334 cm³, and **94%** of the
 surface measured (1% filled in, 5% flat cuts). About 30 minutes on an RTX 3080. Each step caches its results in
-`work\`, so one step can be re-run on its own, e.g. `python solid.py`.
+`output\work\`, so one step can be re-run on its own, e.g. `python src\solid.py`.
 
 ## Setup
 
@@ -99,10 +99,11 @@ Print a [calib.io](https://calib.io/pages/camera-calibration-pattern-generator) 
 ```
 KnittedHand/
 ├── run.py              runs the four steps in order
-├── calib.py            1 · camera positions from the checkerboard
-├── masks.py            2 · hand outlines (MediaPipe + SAM 2.1)
-├── splat.py            3 · 2D Gaussian splatting + depth fusion
-├── solid.py            4 · cut, fill, smooth, close
+├── src/
+│   ├── calib.py        1 · camera positions from the checkerboard
+│   ├── masks.py        2 · hand outlines (MediaPipe + SAM 2.1)
+│   ├── splat.py        3 · 2D Gaussian splatting + depth fusion
+│   └── solid.py        4 · cut, fill, smooth, close
 ├── example/
 │   ├── photos/         80 photos (blurred except the board and hand)
 │   └── hand.ply        what run.py makes from them
@@ -112,21 +113,21 @@ KnittedHand/
 └── LICENSE.md
 ```
 
-Running it adds `work\` (the step cache), `models\` (the MediaPipe hand model) and the `hand.*` results; git
-ignores all three.
+Running it adds `output\` with the `hand.*` results, the step cache (`work\`) and the MediaPipe hand model;
+git ignores it.
 
 <details>
 <summary><b>Settings</b></summary>
 
 | Setting | File | Default | |
 | :--- | :--- | :--- | :--- |
-| `SQUARE` `NX` `NY` | `calib.py` | `7.5` `24` `17` | Square size (mm) and inner corners of the board |
-| `SCALE` | `calib.py` | `0.5` | Photo resize before processing |
-| `ITERS` | `splat.py` | `15000` | Splatting training steps |
-| `KEEP` `VOXEL` | `splat.py` | `260` `0.75` | Cube kept around the hand, depth-fusion detail (mm) |
-| `WRIST_MARGIN` | `solid.py` | `20` | Forearm kept past the wrist (mm) |
-| `VOXEL` | `solid.py` | `0.5` | Detail of the solid (mm) |
-| `SMOOTH` | `solid.py` | `0.75` | Smoothing (mm); `0` turns it off |
+| `SQUARE` `NX` `NY` | `src/calib.py` | `7.5` `24` `17` | Square size (mm) and inner corners of the board |
+| `SCALE` | `src/calib.py` | `0.5` | Photo resize before processing |
+| `ITERS` | `src/splat.py` | `15000` | Splatting training steps |
+| `KEEP` `VOXEL` | `src/splat.py` | `260` `0.75` | Cube kept around the hand, depth-fusion detail (mm) |
+| `WRIST_MARGIN` | `src/solid.py` | `20` | Forearm kept past the wrist (mm) |
+| `VOXEL` | `src/solid.py` | `0.5` | Detail of the solid (mm) |
+| `SMOOTH` | `src/solid.py` | `0.75` | Smoothing (mm); `0` turns it off |
 
 </details>
 
