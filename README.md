@@ -59,7 +59,7 @@ flowchart LR
 | open where no camera could see | grey measured · **orange** filled · **blue** cut | closed, smoothed, coloured |
 
 **Result** on the example photos: 61 of 80 photos used, 472k triangles, **0 holes**, 334 cm³, and **94%** of the
-surface measured (1% filled in, 5% flat cuts). About 30 minutes on an RTX 3080. Each step caches its results in
+surface measured (1% filled in, 5% flat cuts). About 7½ minutes on an RTX 3080, most of it in step 3. Each step caches its results in
 `output\work\`, so one step can be re-run on its own, e.g. `python src\solid.py`.
 
 ## Setup

@@ -7,7 +7,9 @@ border). When the board's edges are hidden the scores tie, so placements are cho
 frames to keep the camera path smooth (constant-velocity prior).
 """
 import json
+import os
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import cv2
 import numpy as np
@@ -80,36 +82,50 @@ def smooth_path(t, frames):
     return pick[::-1]
 
 
+def guess_K(w, h):
+    return np.array([[0.365 * w, 0, w / 2], [0, 0.365 * w, h / 2], [0, 0, 1]])
+
+
+def analyse(f):
+    """One photo: (name, image size, corners, candidates [(score, obj, camera centre)]), or why it can't be used."""
+    raw = WORK / "raw"
+    name = f.stem + ".jpg"
+    if not (raw / name).exists():
+        cv2.imwrite(str(raw / name), cv2.resize(cv2.imread(str(f)), None, fx=SCALE, fy=SCALE, interpolation=cv2.INTER_AREA))
+    gray = cv2.imread(str(raw / name), cv2.IMREAD_GRAYSCALE)
+    h, w = gray.shape
+    K0 = guess_K(w, h)
+    det = detect(gray)
+    if det is None:
+        return name, (w, h), None, "board not found"
+    corners, cands = det[0].astype(np.float32), []
+    for score, xy in placements(gray, *det):
+        obj = np.c_[xy * SQUARE, np.zeros(len(xy))].astype(np.float32)
+        c, err = pnp(obj, corners, K0)
+        if c[2] < 0:  # board colours are mirror-symmetric in x; the mirror puts the camera under the board
+            obj[:, 0] = (NX - 1) * SQUARE - obj[:, 0]
+            c, err = pnp(obj, corners, K0)
+        cands.append((score, obj, c))
+    if err > 1.5:  # same corners for every candidate, so this flags a bad detection
+        return name, (w, h), None, f"unreliable corners ({err:.1f}px)"
+    return name, (w, h), (corners, cands), None
+
+
 def main(src):
     raw, out = WORK / "raw", WORK / "images"
     raw.mkdir(parents=True, exist_ok=True)
     out.mkdir(exist_ok=True)
     photos = sorted(p for p in src.iterdir() if p.suffix.lower() in (".jpg", ".jpeg", ".png"))
-    frames, t = [], []  # (name, corners, candidates [(score, obj, camera centre)]), frame index
-    for idx, f in enumerate(photos):
-        name = f.stem + ".jpg"
-        if not (raw / name).exists():
-            cv2.imwrite(str(raw / name), cv2.resize(cv2.imread(str(f)), None, fx=SCALE, fy=SCALE, interpolation=cv2.INTER_AREA))
-        gray = cv2.imread(str(raw / name), cv2.IMREAD_GRAYSCALE)
-        h, w = gray.shape
-        K0 = np.array([[0.365 * w, 0, w / 2], [0, 0.365 * w, h / 2], [0, 0, 1]])
-        det = detect(gray)
-        if det is None:
-            print(f"{name}: board not found, skipped")
+    with ProcessPoolExecutor(min(8, os.cpu_count() or 1)) as pool:  # photos are independent; 8 keeps memory modest
+        results = list(pool.map(analyse, photos))
+    frames, t = [], []  # (name, corners, candidates), frame index
+    for idx, (name, (w, h), found, why) in enumerate(results):
+        if found is None:
+            print(f"{name}: {why}, skipped")
             continue
-        corners, cands = det[0].astype(np.float32), []
-        for score, xy in placements(gray, *det):
-            obj = np.c_[xy * SQUARE, np.zeros(len(xy))].astype(np.float32)
-            c, err = pnp(obj, corners, K0)
-            if c[2] < 0:  # board colours are mirror-symmetric in x; the mirror puts the camera under the board
-                obj[:, 0] = (NX - 1) * SQUARE - obj[:, 0]
-                c, err = pnp(obj, corners, K0)
-            cands.append((score, obj, c))
-        if err > 1.5:  # same corners for every candidate, so this flags a bad detection
-            print(f"{name}: unreliable corners ({err:.1f}px), skipped")
-            continue
-        frames.append((name, corners, cands))
+        frames.append((name, *found))
         t.append(idx)
+    K0 = guess_K(w, h)
 
     objs = [cands[p][1] for (_, _, cands), p in zip(frames, smooth_path(t, frames))]
     imgs = [corners for _, corners, _ in frames]

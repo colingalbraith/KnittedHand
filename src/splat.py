@@ -32,6 +32,19 @@ radius = centres.norm(dim=1).max().item()
 vm_n = viewmats.clone()
 vm_n[:, :3, 3] /= radius
 
+# Training renders only each view's hand: its mask's bounding box plus a margin, about a third of the pixels (~3.5x
+# faster). Outside it the target is plain background, which adds next to nothing to the loss.
+CROP_MARGIN = 48  # px
+boxes = []
+for m in masks:
+    ys, xs = torch.nonzero(m, as_tuple=True)
+    if len(xs) == 0:
+        boxes.append((0, 0, W, H))
+        continue
+    x0, x1 = max(xs.min().item() - CROP_MARGIN, 0), min(xs.max().item() + CROP_MARGIN + 1, W)
+    y0, y1 = max(ys.min().item() - CROP_MARGIN, 0), min(ys.max().item() + CROP_MARGIN + 1, H)
+    boxes.append((x0, y0, x1 - x0, y1 - y0))
+
 
 def visual_hull(step=3.0, min_views=20):
     """Voxel centres (mm) inside every mask that sees them -> initial Gaussian positions."""
@@ -60,12 +73,18 @@ def ssim(a, b, k=11):
     return ((2 * ma * mb + c1) * (2 * cov + c2) / ((ma ** 2 + mb ** 2 + c1) * (va + vb + c2))).mean()
 
 
-def render(params, i, sh_degree=3, bg=None):
+def render(params, i, sh_degree=3, bg=None, box=None):
+    """Render view i, or just its box (x0, y0, width, height) of the frame."""
+    x0, y0, w, h = box or (0, 0, W, H)
+    Ki = K.clone()
+    Ki[0, 2] -= x0
+    Ki[1, 2] -= y0
     colors = torch.cat([params["sh0"], params["shN"]], 1)
     rgb, alpha, normals, surf_normals, distort, median, info = rasterization_2dgs(
         params["means"], params["quats"], params["scales"].exp(), params["opacities"].sigmoid(), colors,
-        vm_n[i:i + 1], K[None], W, H, sh_degree=sh_degree, backgrounds=None if bg is None else bg[None],
+        vm_n[i:i + 1], Ki[None], w, h, sh_degree=sh_degree, backgrounds=None if bg is None else bg[None],
         distloss=True, render_mode="RGB+ED")
+    info["width"], info["height"] = W, H  # densification normalises gradients by the full frame, crop or not
     return rgb[0, ..., :3], alpha[0], normals[0], surf_normals[0], distort[0], median[0, ..., 0], info
 
 
@@ -95,14 +114,16 @@ else:
     for step in range(ITERS):
         i = torch.randint(len(views), (1,)).item()
         bg = torch.rand(3, device=dev)  # random background forces alpha to match the mask
-        rgb, alpha, normals, surf_normals, distort, _, info = render(params, i, min(step // 1000, 3), bg)
-        m = masks[i, ..., None].float()
-        gt = rgbs[i].float() / 255 * m + bg * (1 - m)
-        loss = 0.8 * (rgb - gt).abs().mean() + 0.2 * (1 - ssim(rgb, gt)) + (alpha - m).abs().mean()
+        x0, y0, w, h = boxes[i]
+        rgb, alpha, normals, surf_normals, distort, _, info = render(params, i, min(step // 1000, 3), bg, boxes[i])
+        m = masks[i, y0:y0 + h, x0:x0 + w, None].float()
+        gt = rgbs[i, y0:y0 + h, x0:x0 + w].float() / 255 * m + bg * (1 - m)
+        s = w * h / (W * H)  # weigh pixels as a full-frame mean would
+        loss = s * (0.8 * (rgb - gt).abs().mean() + 0.2 * (1 - ssim(rgb, gt)) + (alpha - m).abs().mean())
         if step > 3000:
-            loss = loss + 1e-2 * distort.mean()
+            loss = loss + s * 1e-2 * distort.mean()
         if step > 7000:
-            loss = loss + 5e-2 * (alpha * (1 - (normals * surf_normals).sum(-1, keepdim=True))).mean()
+            loss = loss + s * 5e-2 * (alpha * (1 - (normals * surf_normals).sum(-1, keepdim=True))).mean()
 
         strategy.step_pre_backward(params, opts, state, step, info)
         loss.backward()
