@@ -3,7 +3,7 @@
 # 🧶 KnittedHand 🧶
 ### Phone Photos → Watertight, To-Scale 3D Hand Mesh
 
-<img src="docs/turntable.gif" width="351" alt="The example result, example/hand.ply, turning">
+<img src="docs/turntable.gif" width="353" alt="The example result, example/hand.ply, turning">
 
 </div>
 
@@ -58,7 +58,7 @@ flowchart LR
 | <img src="docs/scan.jpg" width="260" alt="The measured surface, open at the fingertips"> | <img src="docs/filled.jpg" width="260" alt="Measured (grey), filled in (orange) and cut (blue)"> | <img src="docs/solid.jpg" width="260" alt="The final watertight solid"> |
 | open where no camera could see | grey measured · **orange** filled · **blue** cut | closed, smoothed, coloured |
 
-**Result** on the example photos: 61 of 80 photos used, 472k triangles, **0 holes**, 334 cm³, and **94%** of the
+**Result** on the example photos: 61 of 80 photos used, 470k triangles, **0 holes**, 337 cm³, and **94%** of the
 surface measured (1% filled in, 5% flat cuts). About 7½ minutes on an RTX 3080, most of it in step 3. Each step caches its results in
 `output\work\`, so one step can be re-run on its own, e.g. `python src\solid.py`.
 
@@ -127,7 +127,8 @@ git ignores it.
 | `KEEP` `VOXEL` | `src/splat.py` | `260` `0.75` | Cube kept around the hand, depth-fusion detail (mm) |
 | `WRIST_MARGIN` | `src/solid.py` | `20` | Forearm kept past the wrist (mm) |
 | `VOXEL` | `src/solid.py` | `0.5` | Detail of the solid (mm) |
-| `SMOOTH` | `src/solid.py` | `0.75` | Smoothing (mm); `0` turns it off |
+| `SMOOTH` | `src/solid.py` | `1.25` | Smoothing (mm); `0` turns it off |
+| `GROW` | `src/solid.py` | `0.12` | Moves the smoothed surface back out (mm), so fingers keep their size |
 
 </details>
 

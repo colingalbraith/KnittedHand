@@ -21,7 +21,8 @@ WORK = OUT / "work"
 WRIST_MARGIN = 20.0  # mm of forearm kept past the wrist joint
 VOXEL = 0.5  # mm, solid mesh detail
 FILLED = 1.0  # mm: solid surface farther than this from the scan was filled in, not measured
-SMOOTH = 0.75  # mm: Gaussian blur of the distance field, removes splatting noise (0 = off)
+SMOOTH = 1.25  # mm: Gaussian blur of the distance field, removes splatting noise (0 = off)
+GROW = 0.12  # mm the smoothed surface is moved back out: the blur pulls fingers in by about this much
 WRIST, KNUCKLE = 0, 9  # MediaPipe keypoints: wrist, middle-finger knuckle
 
 
@@ -100,7 +101,7 @@ def main():
     scene = o3d.t.geometry.RaycastingScene()
     scene.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(poisson))
     sdf = scene.compute_signed_distance(o3d.core.Tensor(grid.reshape(-1, 3)), nsamples=5).numpy().reshape(grid.shape[:3])
-    sdf = gaussian_filter(sdf, SMOOTH / VOXEL)  # before the cuts, so they stay crisp
+    sdf = gaussian_filter(sdf, SMOOTH / VOXEL) - GROW  # before the cuts, so they stay crisp
     sdf = np.maximum.reduce([sdf, (grid - cut) @ axis + 1.0, -grid[..., 2]])  # cut 1 mm inside the disc: crisp cap
     sdf[[0, -1]] = sdf[:, [0, -1]] = sdf[:, :, [0, -1]] = VOXEL  # outside along the grid edge -> closed surface
     near = np.abs(sdf) < 0.01  # surface (almost) on a grid node -> vertices too close to survive file export
