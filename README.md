@@ -3,7 +3,7 @@
 # 🧶 KnittedHand 🧶
 ### Phone Photos → Watertight, To-Scale 3D Hand Mesh
 
-<img src="docs/turntable.gif" width="353" alt="The example result, example/hand.ply, turning">
+<img src="docs/turntable.gif" width="351" alt="The example result, example/hand.ply, turning">
 
 </div>
 
@@ -25,11 +25,17 @@ millimetres. It is the starting point for knitting a glove that fits that hand.
 git clone https://github.com/colingalbraith/KnittedHand
 cd KnittedHand
 :: one-time setup: see Setup below
-.venv\Scripts\python run.py path\to\photos
+.venv\Scripts\python run.py example\photos
 ```
 
-This writes `hand.ply`, `hand.obj`, `hand.stl` (the solid) and `hand_scan.ply` (the measured surface) next to
-`run.py`. To just look at a result, open [`example/hand.ply`](example/hand.ply) in MeshLab or Blender.
+This rebuilds the example hand from its 80 photos and writes `hand.ply`, `hand.obj`, `hand.stl` (the solid) and
+`hand_scan.ply` (the measured surface) next to `run.py`. For your own hand, pass your own photo folder. To just look
+at a result, open [`example/hand.ply`](example/hand.ply) in MeshLab or Blender.
+
+The example photos are blurred everywhere except the checkerboard and the hand, since the room had other people in
+it; 11 photos where step 1 can't use the board are blurred whole. The blur changes how much of the board OpenCV
+finds in a few photos, so step 1 uses 61 of the 80 (69 with the unblurred originals); the hand comes out typically
+within 0.25 mm of the one the originals give.
 
 ## How it works
 
@@ -52,8 +58,8 @@ flowchart LR
 | <img src="docs/scan.jpg" width="260" alt="The measured surface, open at the fingertips"> | <img src="docs/filled.jpg" width="260" alt="Measured (grey), filled in (orange) and cut (blue)"> | <img src="docs/solid.jpg" width="260" alt="The final watertight solid"> |
 | open where no camera could see | grey measured · **orange** filled · **blue** cut | closed, smoothed, coloured |
 
-**Result** on the example photos: 69 of 80 photos used, 469k triangles, **0 holes**, 333 cm³, and **95%** of the
-surface measured (0.6% filled in, 5% flat cuts). About 30 minutes on an RTX 3080. Each step caches its results in
+**Result** on the example photos: 61 of 80 photos used, 472k triangles, **0 holes**, 334 cm³, and **94%** of the
+surface measured (1% filled in, 5% flat cuts). About 30 minutes on an RTX 3080. Each step caches its results in
 `work\`, so one step can be re-run on its own, e.g. `python solid.py`.
 
 ## Setup
@@ -97,7 +103,9 @@ KnittedHand/
 ├── masks.py            2 · hand outlines (MediaPipe + SAM 2.1)
 ├── splat.py            3 · 2D Gaussian splatting + depth fusion
 ├── solid.py            4 · cut, fill, smooth, close
-├── example/hand.ply    the result from the example photos
+├── example/
+│   ├── photos/         80 photos (blurred except the board and hand)
+│   └── hand.ply        what run.py makes from them
 ├── docs/               README images
 ├── requirements.txt
 ├── CITATION.cff

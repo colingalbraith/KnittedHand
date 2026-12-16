@@ -2,11 +2,11 @@
 __pycache__/
 
 # Written by run.py: the stage cache and the results (example/ holds a finished one)
-work/
-hand.ply
-hand.obj
-hand.stl
-hand_scan.ply
+/work/
+/hand.ply
+/hand.obj
+/hand.stl
+/hand_scan.ply
 
 # Downloaded on first run by masks.py
-models/
+/models/
