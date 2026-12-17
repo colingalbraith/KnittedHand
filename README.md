@@ -14,11 +14,7 @@ millimetres, then into a machine-knitting program for a fingerless glove that fi
 
 ![Python](https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.5.1-EE4C2C?logo=pytorch&logoColor=white)
-![CUDA](https://img.shields.io/badge/CUDA-12.1-76B900?logo=nvidia&logoColor=white)
-![gsplat](https://img.shields.io/badge/gsplat-1.5.3-6A5ACD)
-![SAM](https://img.shields.io/badge/SAM-2.1-0467DF?logo=meta&logoColor=white)
-![MediaPipe](https://img.shields.io/badge/MediaPipe-hands-0097A7?logo=google&logoColor=white)
-![Open3D](https://img.shields.io/badge/Open3D-0.20-1F6FEB)
+![KnitScript](https://img.shields.io/badge/KnitScript-0.2.1-E8743B)
 ![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial-orange)
 
 ## Quick start
@@ -30,12 +26,9 @@ cd KnittedHand
 .venv\Scripts\python run.py example\photos
 ```
 
-This rebuilds the example hand from its 80 photos and writes `hand.ply`, `hand.obj`, `hand.stl` (the solid) and
-`hand_scan.ply` (the measured surface) to `output\`. For your own hand, pass your own photo folder. To just look
-at a result, open [`example/hand.ply`](example/hand.ply) in MeshLab or Blender.
-
-The example photos are blurred except the board and the hand (others were in the room). Step 1 uses 61 of them
-(69 unblurred); the hand stays within about 0.25 mm of the unblurred result.
+This rebuilds [`example/hand.ply`](example/hand.ply) from its 80 photos (blurred except the board and hand) into
+`output\`: `hand.ply` / `.obj` / `.stl` and `hand_scan.ply`, the measured surface. Pass your own photo folder for
+your own hand.
 
 ## How it works
 
@@ -48,19 +41,18 @@ flowchart LR
     E --> F["✋ hand.ply / .obj / .stl"]
 ```
 
-1. **`src/calib.py`** finds the checkerboard under the hand in every photo and solves the lens and each camera position in mm. Fingers hide part of the board, so it matches what's visible against the full board and keeps the camera path smooth.
-2. **`src/masks.py`** finds the hand with MediaPipe and outlines it in every photo with SAM 2.1.
-3. **`src/splat.py`** fits 2D Gaussian splats to the outlined photos and fuses their depth into one surface.
-4. **`src/solid.py`** cuts past the wrist and at the board, fills the holes, smooths the noise and rebuilds the mesh closed.
+1. **`src/calib.py`** solves the lens and every camera position in mm from the checkerboard under the hand.
+2. **`src/masks.py`** outlines the hand in every photo (MediaPipe + SAM 2.1).
+3. **`src/splat.py`** fits 2D Gaussian splats and fuses their depth into one surface.
+4. **`src/solid.py`** cuts at the wrist and board, fills holes, smooths and closes the mesh.
 
 | Measured surface | Filled in | Watertight solid |
 |:---:|:---:|:---:|
 | <img src="docs/scan.jpg" width="260" alt="The measured surface, open at the fingertips"> | <img src="docs/filled.jpg" width="260" alt="Measured (grey), filled in (orange) and cut (blue)"> | <img src="docs/solid.jpg" width="260" alt="The final watertight solid"> |
 | open where no camera could see | grey measured · **orange** filled · **blue** cut | closed, smoothed, coloured |
 
-**Result** on the example photos: 61 of 80 photos used, 470k triangles, **0 holes**, 337 cm³, and **94%** of the
-surface measured (1% filled in, 5% flat cuts). About 7½ minutes on an RTX 3080, most of it in step 3. Each step caches its results in
-`output\work\`, so one step can be re-run on its own, e.g. `python src\solid.py`.
+**Result:** 0 holes, 94% of the surface measured, about 7½ minutes on an RTX 3080. Each step caches in
+`output\work\`, so one can be re-run alone, e.g. `python src\solid.py`.
 
 ## Glove
 
@@ -111,34 +103,6 @@ Print a [calib.io](https://calib.io/pages/camera-calibration-pattern-generator) 
 > [!IMPORTANT]
 > Not yet checked against tape or caliper measurements, and so far developed on one hand and one phone. The
 > fingertips come out about 1.5 mm above the board, and spots no camera saw are filled in, not measured.
-
-## Project layout
-
-```
-KnittedHand/
-├── run.py              runs the four steps in order
-├── src/
-│   ├── calib.py        1 · camera positions from the checkerboard
-│   ├── masks.py        2 · hand outlines (MediaPipe + SAM 2.1)
-│   ├── splat.py        3 · 2D Gaussian splatting + depth fusion
-│   └── solid.py        4 · cut, fill, smooth, close
-├── glove/
-│   ├── run.py          hand mesh → glove
-│   ├── scan.py         tube tree and girths
-│   ├── glove.py        sizes, needles, KnitScript, knitout
-│   └── requirements.txt
-├── example/
-│   ├── photos/         80 photos (blurred except the board and hand)
-│   ├── hand.ply        what run.py makes from them
-│   └── glove_bands.*   the glove knitted from it
-├── docs/               README images
-├── requirements.txt
-├── CITATION.cff
-└── LICENSE.md
-```
-
-Running it adds `output\` with the `hand.*` results, the step cache (`work\`) and the MediaPipe hand model;
-git ignores it.
 
 <details>
 <summary><b>Settings</b></summary>
