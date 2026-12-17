@@ -36,10 +36,10 @@ class Arc:
         return self.h_hi - self.h_lo
 
 
-def load(path: str, units_to_mm: float = 1.0, vertices: int = 8000):
+def load(path: str, vertices: int = 8000):
     """Watertight mesh in mm, cleaned and decimated to about `vertices` vertices."""
     m = trimesh.load(path, process=False, force="mesh")
-    V, F = clean(np.asarray(m.vertices, float) * units_to_mm, np.asarray(m.faces, np.int64))
+    V, F = clean(np.asarray(m.vertices, float), np.asarray(m.faces, np.int64))
     return decimate(V, F, vertices)
 
 
@@ -75,7 +75,7 @@ def adjacency(n: int, F) -> sp.csr_matrix:
     return (A + A.T).tocsr()
 
 
-def find_wrist(V, F, trim: float = 12.0, flip: bool = False):
+def find_wrist(V, F, trim: float = 12.0):
     """Vertices within `trim` mm of the wrist (the wider end of the long axis), and the hand's frame."""
     tri = V[F]
     area = 0.5 * np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
@@ -93,7 +93,7 @@ def find_wrist(V, F, trim: float = 12.0, flip: bool = False):
         Q = V[m] - origin
         return float(np.ptp(Q @ lateral) * np.ptp(Q @ normal))
 
-    if (end_section(-1.0) > end_section(1.0)) != flip:
+    if end_section(-1.0) > end_section(1.0):
         axis, t = -axis, -t
     fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
     unit = fn / np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-30)
@@ -116,7 +116,7 @@ def geodesic_height(V, F, wrist):
     A = adjacency(len(V), F)
     rim = np.flatnonzero(wrist & (A @ (~wrist).astype(float) > 0))      # wrist vertices next to the hand
     if len(rim) == 0:
-        raise ValueError("no wrist found: check --units and --flip")
+        raise ValueError("no wrist found: check the mesh is in mm")
     d = np.asarray(igl.exact_geodesic(np.ascontiguousarray(V, float), np.ascontiguousarray(F, np.int64),
                                       VS=rim.astype(np.int64), VT=np.arange(len(V), dtype=np.int64)), float).copy()
     d[wrist] = 0.0
@@ -289,11 +289,10 @@ def _median5(x):
     return np.median(np.lib.stride_tricks.sliding_window_view(np.pad(x, 2, mode="edge"), 5), axis=1)
 
 
-def analyze(V, F, wrist_trim: float = 12.0, min_digit_len: float = 12.0, saddle_tol: float = 4.0,
-            flip: bool = False):
+def analyze(V, F, wrist_trim: float = 12.0, min_digit_len: float = 12.0, saddle_tol: float = 4.0):
     """The hand's tube tree and girths (mesh in mm): (nodes, {node id: Arc})."""
     V, F = np.asarray(V, float), np.asarray(F, np.int64)
-    wrist, frame = find_wrist(V, F, wrist_trim, flip)
+    wrist, frame = find_wrist(V, F, wrist_trim)
     d = geodesic_height(V, F, wrist)
     nodes, label = merge_tree(d, F, ~wrist, min_digit_len)
     collapse_close_saddles(nodes, label, saddle_tol)

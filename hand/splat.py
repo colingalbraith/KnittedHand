@@ -11,12 +11,12 @@ from gsplat import rasterization_2dgs
 from gsplat.strategy import DefaultStrategy
 
 ROOT = Path(__file__).parent.parent
-OUT = ROOT / "output"  # results, cache and downloaded model; git ignores it
+OUT = ROOT / "output"
 WORK, ITERS, dev = OUT / "work", 15_000, "cuda"
 KEEP, VOXEL = 260.0, 0.75  # mm: size of the cube kept around the hand (sets how much forearm), mesh detail
 torch.manual_seed(0)
 
-# ---------------- data (board frame: mm, board at z=0) ----------------
+# data (board frame: mm, board at z = 0)
 cams = json.load(open(WORK / "cameras.json"))
 W, H = cams["width"], cams["height"]
 K = torch.tensor(cams["K"], dtype=torch.float32, device=dev)
@@ -88,7 +88,7 @@ def render(params, i, sh_degree=3, bg=None, box=None):
     return rgb[0, ..., :3], alpha[0], normals[0], surf_normals[0], distort[0], median[0, ..., 0], info
 
 
-# ---------------- train ----------------
+# train
 ckpt = WORK / "splat.pt"
 if ckpt.exists():
     params = torch.load(ckpt)
@@ -137,7 +137,7 @@ else:
             print(f"step {step:5d}  loss {loss.item():.4f}  psnr {psnr.item():.2f}  gaussians {len(params['means'])}")
     torch.save(params, ckpt)
 
-# ---------------- mesh: fuse rendered median depth (mm) inside the masks ----------------
+# mesh: fuse rendered median depth (mm) inside the masks
 # The fused cube is also the crop: KEEP mm wide, centred on where the fingertips meet the board
 # (the lowest 1% of opaque Gaussians), from the board upward.
 pts = (params["means"] * radius).detach()[params["opacities"].sigmoid() > 0.5]

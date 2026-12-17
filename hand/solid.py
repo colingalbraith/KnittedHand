@@ -16,7 +16,7 @@ from scipy.spatial import Delaunay, cKDTree
 from skimage.measure import marching_cubes
 
 ROOT = Path(__file__).parent.parent
-OUT = ROOT / "output"  # results, cache and downloaded model; git ignores it
+OUT = ROOT / "output"
 WORK = OUT / "work"
 WRIST_MARGIN = 20.0  # mm of forearm kept past the wrist joint
 VOXEL = 0.5  # mm, solid mesh detail

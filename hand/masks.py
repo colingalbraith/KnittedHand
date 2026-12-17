@@ -13,7 +13,7 @@ from sam2.sam2_video_predictor import SAM2VideoPredictor
 from calib import NX, NY, SQUARE
 
 ROOT = Path(__file__).parent.parent
-OUT = ROOT / "output"  # results, cache and downloaded model; git ignores it
+OUT = ROOT / "output"
 WORK, MODEL = OUT / "work", OUT / "models" / "hand_landmarker.task"
 MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task"
 BOARD_CENTRE = np.array([(NX - 1) * SQUARE / 2, (NY - 1) * SQUARE / 2, 0.0])  # mm
