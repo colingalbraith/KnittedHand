@@ -3,7 +3,9 @@
 # 🧶 KnittedHand 🧶
 ### Phone Photos → Watertight, To-Scale 3D Hand Mesh → Fitted Knitted Glove
 
-<img src="docs/turntable.gif" width="353" alt="The example result, example/hand.ply, turning">
+<img src="docs/turntable.gif" width="260" alt="The example hand mesh, example/hand.ply, turning">
+<img src="docs/glove_back.jpg" width="260" alt="The glove knitted for it, back of the hand">
+<img src="docs/glove_palm.jpg" width="260" alt="The glove knitted for it, palm side">
 
 </div>
 
@@ -77,10 +79,6 @@ sizes them (10 % ease), places them on the needles and writes the program.
 [`example/glove_bands.ks`](example/glove_bands.ks) / [`.k`](example/glove_bands.k) were knitted from
 `example/hand.ply` (carrier 1, stitch number 5) and came off clean; a fresh run can differ by a round or two.
 The finger joins come out a bit rough.
-
-| Back | Palm |
-|:---:|:---:|
-| <img src="docs/glove_back.jpg" width="300" alt="The knitted bands glove, back of the hand"> | <img src="docs/glove_palm.jpg" width="300" alt="The knitted bands glove, palm side"> |
 
 ## Setup
 
