@@ -3,9 +3,9 @@
 # 🧶 KnittedHand 🧶
 ### Phone Photos → Watertight, To-Scale 3D Hand Mesh → Fitted Knitted Glove
 
-<img src="docs/turntable.gif" width="260" alt="The example hand mesh, example/hand.ply, turning">
-<img src="docs/glove_back.jpg" width="260" alt="The glove knitted for it, back of the hand">
-<img src="docs/glove_palm.jpg" width="260" alt="The glove knitted for it, palm side">
+<img src="assets/turntable.gif" width="260" alt="The example hand mesh, example/hand.ply, turning">
+<img src="assets/glove_back.jpg" width="260" alt="The glove knitted for it, back of the hand">
+<img src="assets/glove_palm.jpg" width="260" alt="The glove knitted for it, palm side">
 
 </div>
 
@@ -23,7 +23,7 @@ millimetres, then into a machine-knitting program for a fingerless glove that fi
 git clone https://github.com/colingalbraith/KnittedHand
 cd KnittedHand
 :: one-time setup: see Setup below
-.venv\Scripts\python run.py example\photos
+.venv\Scripts\python hand\run.py example\photos
 ```
 
 This rebuilds [`example/hand.ply`](example/hand.ply) from its 80 photos (blurred except the board and hand) into
@@ -37,20 +37,20 @@ flowchart LR
     A["📷 photos"] --> B["calib"] --> C["masks"] --> D["splat"] --> E["solid"] --> F["✋ hand.ply"] --> G["scan"] --> H["glove"] --> I["🧶 glove.k"]
 ```
 
-1. **`src/calib.py`**: camera positions in mm, from the checkerboard.
-2. **`src/masks.py`**: hand outlines (MediaPipe + SAM 2.1).
-3. **`src/splat.py`**: 2D Gaussian splats, fused into one surface.
-4. **`src/solid.py`**: cut, fill, smooth and close into `hand.ply`.
+1. **`hand/calib.py`**: camera positions in mm, from the checkerboard.
+2. **`hand/masks.py`**: hand outlines (MediaPipe + SAM 2.1).
+3. **`hand/splat.py`**: 2D Gaussian splats, fused into one surface.
+4. **`hand/solid.py`**: cut, fill, smooth and close into `hand.ply`.
 5. **`glove/scan.py`**: the hand as a tree of tubes (fingers, joins, palm) with their girths.
 6. **`glove/glove.py`**: sizes (10 % ease), needles, KnitScript (`.ks`) and knitout (`.k`).
 
 | Measured surface | Filled in | Watertight solid |
 |:---:|:---:|:---:|
-| <img src="docs/scan.jpg" width="260" alt="The measured surface, open at the fingertips"> | <img src="docs/filled.jpg" width="260" alt="Measured (grey), filled in (orange) and cut (blue)"> | <img src="docs/solid.jpg" width="260" alt="The final watertight solid"> |
+| <img src="assets/scan.jpg" width="260" alt="The measured surface, open at the fingertips"> | <img src="assets/filled.jpg" width="260" alt="Measured (grey), filled in (orange) and cut (blue)"> | <img src="assets/solid.jpg" width="260" alt="The final watertight solid"> |
 | open where no camera could see | grey measured · **orange** filled · **blue** cut | closed, smoothed, coloured |
 
 **Result:** 0 holes, 94% of the surface measured, about 7½ minutes on an RTX 3080. Each step caches in
-`output\work\`, so one can be re-run alone, e.g. `python src\solid.py`.
+`output\work\`, so one can be re-run alone, e.g. `python hand\solid.py`.
 
 ## Glove
 
@@ -74,7 +74,7 @@ Windows, Python 3.10, an NVIDIA GPU, the CUDA 12 toolkit and Visual Studio 2022 
 
 ```bat
 python -m venv --system-site-packages .venv
-.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m pip install -r hand\requirements.txt
 
 :: gsplat: compile its CUDA kernels once, from a VS x64 prompt (8.6 = RTX 30-series, 8.9 = RTX 40-series)
 call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"
@@ -105,14 +105,14 @@ Print a [calib.io](https://calib.io/pages/camera-calibration-pattern-generator) 
 
 | Setting | File | Default | |
 | :--- | :--- | :--- | :--- |
-| `SQUARE` `NX` `NY` | `src/calib.py` | `7.5` `24` `17` | Square size (mm) and inner corners of the board |
-| `SCALE` | `src/calib.py` | `0.5` | Photo resize before processing |
-| `ITERS` | `src/splat.py` | `15000` | Splatting training steps |
-| `KEEP` `VOXEL` | `src/splat.py` | `260` `0.75` | Cube kept around the hand, depth-fusion detail (mm) |
-| `WRIST_MARGIN` | `src/solid.py` | `20` | Forearm kept past the wrist (mm) |
-| `VOXEL` | `src/solid.py` | `0.5` | Detail of the solid (mm) |
-| `SMOOTH` | `src/solid.py` | `1.25` | Smoothing (mm); `0` turns it off |
-| `GROW` | `src/solid.py` | `0.12` | Moves the smoothed surface back out (mm), so fingers keep their size |
+| `SQUARE` `NX` `NY` | `hand/calib.py` | `7.5` `24` `17` | Square size (mm) and inner corners of the board |
+| `SCALE` | `hand/calib.py` | `0.5` | Photo resize before processing |
+| `ITERS` | `hand/splat.py` | `15000` | Splatting training steps |
+| `KEEP` `VOXEL` | `hand/splat.py` | `260` `0.75` | Cube kept around the hand, depth-fusion detail (mm) |
+| `WRIST_MARGIN` | `hand/solid.py` | `20` | Forearm kept past the wrist (mm) |
+| `VOXEL` | `hand/solid.py` | `0.5` | Detail of the solid (mm) |
+| `SMOOTH` | `hand/solid.py` | `1.25` | Smoothing (mm); `0` turns it off |
+| `GROW` | `hand/solid.py` | `0.12` | Moves the smoothed surface back out (mm), so fingers keep their size |
 | `EASE` | `glove/glove.py` | `0.10` | Fraction taken off every circumference |
 | `LOOPS_PER_CM` `ROWS_PER_CM` | `glove/glove.py` | `3.87` `6.69` | Relaxed gauge, on every other needle |
 | `SLEEVE_CM` `FINGER_RIB_CM` `CUFF_RIB_CM` | `glove/glove.py` | `3` `0.6` `4` | Finger sleeve, finger rib, wrist rib (cm) |
