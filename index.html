@@ -456,7 +456,8 @@ const STEPS = [
       clip.constant = -A.far + 5;
       camOpacity(i => i === k ? 1 : i < k ? 0.3 : 0.08);
     } },
-  { key: "mesh", title: "Mesh", show: ["scan", "mesh"], view: near, dur: 8000,
+  // on autoplay, look down the forearm so the wrist cut and the Poisson fill face the camera
+  { key: "mesh", title: "Mesh", show: ["scan", "mesh"], view: near, tourView: { ...near, el: 0.5, az: Math.atan2(-A.axis[1], -A.axis[0]) }, dur: 8000,
     facts: "surface.ply → hand.ply<br>watertight · true scale, mm",
     text: `<p>The scan is cut at the wrist, Poisson-reconstructed, and re-meshed with marching cubes, so it's watertight by construction. Teal parts weren't visible in any photo; the Poisson surface fills them in.</p>
       <div class="legend"><span><i style="background:#9c6f5f"></i>measured</span><span><i style="background:#5abec8"></i>filled</span></div>`,
@@ -546,7 +547,7 @@ async function go(i) {
   const cut = s.text.indexOf("</p>") + 4;  // intro paragraph | interactive part
   $("panel").innerHTML = `<div class="pa"><div class="idx">0${i + 1} / 0${STEPS.length}</div><h2>${s.title}</h2><div class="facts">${s.facts}</div>${s.text.slice(0, cut)}</div><div class="pb">${s.text.slice(cut)}</div>`;
   const off = camera.position.clone().sub(controls.target);
-  tween = { t0: performance.now(), r0: off.length(), e0: Math.asin(off.z / off.length()), q0: controls.target.clone(), v: s.view };
+  tween = { t0: performance.now(), r0: off.length(), e0: Math.asin(off.z / off.length()), a0: Math.atan2(off.y, off.x), q0: controls.target.clone(), v: tour && s.tourView || s.view };
   for (const k of s.show) if (!objs[k]) {
     $("loading").textContent = "loading…";
     objs[k] = await loaders[k](); scene.add(objs[k]);
@@ -687,13 +688,14 @@ const glow = $("glow");
 renderer.setAnimationLoop(now => {
   if (tween) {
     const t = Math.min(1, (now - tween.t0) / 1400), k = ease(t), v = tween.v;
-    const off = camera.position.clone().sub(controls.target), az = Math.atan2(off.y, off.x);
+    const off = camera.position.clone().sub(controls.target);
+    const az = v.az === undefined ? Math.atan2(off.y, off.x) : tween.a0 + Math.atan2(Math.sin(v.az - tween.a0), Math.cos(v.az - tween.a0)) * k;  // shortest turn
     const r = lerp(tween.r0, dist(v), k), el = lerp(tween.e0, v.el, k);
     controls.target.lerpVectors(tween.q0, v.target, k);
     camera.position.copy(controls.target).add(new THREE.Vector3(r * Math.cos(el) * Math.cos(az), r * Math.cos(el) * Math.sin(az), r * Math.sin(el)));
     if (t === 1) tween = null;
   }
-  if (now - lastTouch > 4000) controls.autoRotate = true;
+  if (now - lastTouch > 4000) controls.autoRotate = !(tour && STEPS[cur]?.tourView);   // hold the chosen angle
   if (cur >= 0 && stepStart) {
     const s = STEPS[cur], f = (now - stepStart) / s.dur;
     s.anim?.(clamp01(f));
