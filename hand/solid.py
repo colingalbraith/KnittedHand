@@ -1,10 +1,6 @@
-"""Stage 4: watertight, print-ready hand.
-
-A Poisson surface over the scan fills the spots no camera saw. Its signed distance field is intersected with
-two half-spaces (across the forearm just past the wrist, and the board) and re-meshed with marching cubes,
-so the cuts come out as flat caps and the result is closed by construction.
-
-Writes output/hand.ply / .obj / .stl (solid) and output/hand_scan.ply (the measured surface, with its holes)."""
+"""Stage 4: a Poisson surface fills the spots no camera saw; its distance field, cut at the wrist and the board and
+re-meshed with marching cubes, is closed by construction. Writes output/hand.ply / .obj / .stl and
+output/hand_scan.ply (the measured surface)."""
 import json
 from pathlib import Path
 import numpy as np
@@ -82,8 +78,7 @@ def main():
     cams, keypoints = json.load(open(WORK / "cameras.json")), json.load(open(WORK / "keypoints.json"))
     cut, axis = wrist_cut(S, cams, keypoints)
 
-    # Closed surface over the scan. The scanned forearm is an open tube, which Poisson would close with a
-    # large balloon, so cut it at the plane and close it with a flat disc of points first.
+    # Poisson would close the open forearm with a balloon: cut it and cap it with a flat disc of points first.
     side = (S - cut) @ axis
     keep = side < 0
     e1, e2 = np.linalg.svd(axis[None])[2][1:]  # in-plane directions

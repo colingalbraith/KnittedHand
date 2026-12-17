@@ -32,8 +32,7 @@ radius = centres.norm(dim=1).max().item()
 vm_n = viewmats.clone()
 vm_n[:, :3, 3] /= radius
 
-# Training renders only each view's hand: its mask's bounding box plus a margin, about a third of the pixels (~3.5x
-# faster). Outside it the target is plain background, which adds next to nothing to the loss.
+# Train on each view's mask box plus a margin: about a third of the pixels, ~3.5x faster.
 CROP_MARGIN = 48  # px
 boxes = []
 for m in masks:
@@ -137,9 +136,7 @@ else:
             print(f"step {step:5d}  loss {loss.item():.4f}  psnr {psnr.item():.2f}  gaussians {len(params['means'])}")
     torch.save(params, ckpt)
 
-# mesh: fuse rendered median depth (mm) inside the masks
-# The fused cube is also the crop: KEEP mm wide, centred on where the fingertips meet the board
-# (the lowest 1% of opaque Gaussians), from the board upward.
+# mesh: fuse rendered depth inside the masks, in a KEEP mm cube centred where the fingertips meet the board
 pts = (params["means"] * radius).detach()[params["opacities"].sigmoid() > 0.5]
 contact = pts[pts[:, 2] <= pts[:, 2].quantile(0.01), :2].mean(0).tolist()
 # (UniformTSDFVolume: the scalable one returns an empty mesh in Open3D 0.20 on Windows.)

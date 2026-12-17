@@ -1,11 +1,6 @@
-"""Stage 1: intrinsics + metric camera poses from the 7.5 mm checkerboard; writes undistorted images.
-
-World frame: board plane z=0, units mm, z up toward the cameras.
-Fingers hide part of the board, so each image shows only a sub-grid of a plain checkerboard. We score
-every placement of that sub-grid on the full 18x25 board against the image (black/white squares + white
-border). When the board's edges are hidden the scores tie, so placements are chosen jointly over all
-frames to keep the camera path smooth (constant-velocity prior).
-"""
+"""Stage 1: lens and camera poses in mm (board at z = 0, z up) from the checkerboard; writes undistorted images.
+Fingers hide part of the board, so each visible sub-grid is scored at every placement on the full board, and
+ties are broken by keeping the camera path smooth."""
 import json
 import os
 import sys
