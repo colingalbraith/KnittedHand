@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>KnittedHand</title>
+<meta name="description" content="Phone photos to a 3D hand to a machine-knitted glove: capture, Gaussian splat, scan, mesh, geodesics, tubes and knitout, in the browser.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="KnittedHand">
+<meta property="og:description" content="Phone photos to a 3D hand to a machine-knitted glove: capture, Gaussian splat, scan, mesh, geodesics, tubes and knitout, in the browser.">
+<meta property="og:url" content="https://colingalbraith.github.io/KnittedHand/">
+<meta property="og:image" content="https://colingalbraith.github.io/KnittedHand/og.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#121114">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23be0000'/%3E%3Cpath d='M9 8c0 7 3 11 7 16M23 8c0 7-3 11-7 16' fill='none' stroke='%23f1ece4' stroke-width='4.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Space+Grotesk:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root { --ink: #efe9df; --mute: #8f897f; --rule: rgba(239,233,223,.22); --yarn: #be0000;
+          --serif: "Fraunces", Georgia, serif; --mono: "Space Grotesk", system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: radial-gradient(120% 90% at 40% 35%, #2a2830 0%, #121114 60%, #0b0a0c 100%);
+               color: var(--ink); font: 14px/1.6 var(--mono); }
+  b { font-weight: 400; }
+  /* eased fades behind the panel, so the backdrop has no visible edge */
+  body::after { content: ""; position: fixed; top: 0; right: 0; bottom: 0; width: 700px; pointer-events: none;
+                background: linear-gradient(to right, rgba(8,7,9,0), rgba(8,7,9,.05) 20%, rgba(8,7,9,.17) 38%, rgba(8,7,9,.34) 55%, rgba(8,7,9,.5) 72%, rgba(8,7,9,.6) 88%, rgba(8,7,9,.64)); }
+  /* backdrop: a warm glow that follows the hand, a vignette, and film grain; all behind the canvas */
+  #glow { position: fixed; left: 0; top: 0; width: 1100px; height: 1100px; margin: -550px 0 0 -550px; pointer-events: none; will-change: transform;
+          background: radial-gradient(closest-side, rgba(190,120,95,.13), rgba(150,80,70,.05) 45%, transparent); }
+  #vig { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(130% 100% at 45% 45%, transparent 55%, rgba(0,0,0,.55)); }
+  #grain { position: fixed; inset: -50%; pointer-events: none; opacity: .13; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); animation: grain 1s steps(6) infinite; }
+  @keyframes grain { 0% { transform: translate(0,0) } 20% { transform: translate(-7%,4%) } 40% { transform: translate(5%,-6%) } 60% { transform: translate(-3%,8%) } 80% { transform: translate(8%,2%) } 100% { transform: translate(0,0) } }
+  @media (prefers-reduced-motion: reduce) { #grain { animation: none; } }
+  #splash { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; align-content: center;
+            background: radial-gradient(120% 90% at 40% 35%, #2a2830 0%, #121114 60%, #0b0a0c 100%); transition: opacity .6s ease; }
+  #splash canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #splash p { position: relative; margin: 0; top: 150px; font: 500 30px/1 var(--serif); font-variation-settings: "opsz" 144; }
+  #splash small { position: relative; top: 158px; color: var(--mute); font-size: 12px; }
+  #splash.out { opacity: 0; pointer-events: none; }
+  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  header { position: fixed; top: 22px; left: 28px; pointer-events: none; }
+  header h1 { margin: 0; font: 500 28px/1 var(--serif); font-variation-settings: "opsz" 144; letter-spacing: -0.01em; }
+  header p { margin: 6px 0 0; color: var(--mute); font-size: 12px; }
+  header p + p { margin-top: 2px; }
+  header a { pointer-events: auto; color: var(--ink); text-underline-offset: 3px; }
+  #panel { position: fixed; top: 28px; right: 32px; width: 340px; max-height: calc(100% - 110px); overflow: auto; z-index: 1;
+           text-shadow: 0 1px 12px rgba(0,0,0,.6); scrollbar-width: none; }
+  #panel .idx { display: flex; align-items: center; gap: 12px; color: var(--yarn); font-size: 12px; }
+  #panel .idx::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
+  #panel h2 { margin: 10px 0 6px; font: 500 44px/1.05 var(--serif); font-variation-settings: "opsz" 144; letter-spacing: -0.02em; }
+  #panel .facts { color: var(--mute); font-size: 11.5px; margin: 0 0 16px; }
+  #panel p { margin: 0 0 14px; color: #d9d2c7; }
+  #panel .note { color: var(--mute); }
+  #panel img { width: 100%; display: block; }
+  #panel figure { margin: 0; } #panel figcaption { color: var(--mute); font-size: 11.5px; margin-top: 6px; }
+  nav { position: fixed; left: 28px; right: 32px; bottom: 22px; display: flex; gap: 22px; align-items: baseline; border-top: 1px solid var(--rule); padding-top: 12px; z-index: 1; }
+  nav button { font: inherit; font-size: 12px; color: var(--mute); background: none; border: 0; padding: 0; cursor: pointer; white-space: nowrap; }
+  nav button b { font-weight: 400; margin-right: 6px; }
+  nav button:hover, nav button.on { color: var(--ink); }
+  nav button.on b { color: var(--yarn); }
+  #prog { position: absolute; left: 0; top: -1px; height: 1px; width: 0; background: var(--yarn); }
+  #tour { color: var(--ink); margin-left: auto; }
+  nav .hint { margin-left: 0; color: var(--mute); font-size: 11.5px; }
+  #tip { position: fixed; pointer-events: none; padding: 4px 8px; font-size: 11.5px; display: none; z-index: 3; background: rgba(8,7,9,.85); border-left: 2px solid var(--yarn); }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--mute); pointer-events: none; }
+  .rows { display: grid; grid-template-columns: 10px 1fr auto auto; gap: 3px 12px; font-size: 12px; align-items: center; margin: 4px 0 14px; }
+  .rows .sw { width: 8px; height: 8px; }
+  .rows .num { color: var(--mute); text-align: right; }
+  .rows .hd { color: var(--mute); font-size: 11px; border-bottom: 1px solid var(--rule); padding-bottom: 3px; margin-bottom: 3px; }
+  .rows .hot { color: var(--yarn); }
+  label { color: var(--mute); }
+  input[type=range] { --p: 0%; width: 100%; height: 14px; margin: 6px 0 8px; background: none; cursor: pointer; -webkit-appearance: none; appearance: none; }
+  input[type=range]::-webkit-slider-runnable-track { height: 2px; background: linear-gradient(to right, var(--yarn) var(--p), var(--rule) var(--p)); }
+  input[type=range]::-moz-range-track { height: 2px; background: linear-gradient(to right, var(--yarn) var(--p), var(--rule) var(--p)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 2px; height: 12px; margin-top: -5px; background: var(--ink); border: 0; border-radius: 0; }
+  input[type=range]::-moz-range-thumb { width: 2px; height: 12px; background: var(--ink); border: 0; border-radius: 0; }
+  .readout { font-size: 12px; color: #d9d2c7; min-height: 3em; margin-bottom: 14px; }
+  .readout b { color: var(--ink); }
+  .play { display: flex; gap: 14px; align-items: center; margin: 4px 0 10px; } .play input { margin: 0; } .play button { white-space: nowrap; }
+  .play button { font: inherit; font-size: 12px; background: none; color: var(--ink); border: 0; padding: 0; cursor: pointer; min-width: 44px; text-align: left; }
+  .play button:hover { color: var(--yarn); }
+  #chart { width: 100%; height: 280px; image-rendering: pixelated; display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 11px; color: var(--mute); margin: 8px 0 10px; }
+  .legend i { box-shadow: 0 0 0 1px rgba(255,255,255,.35); display: inline-block; width: 8px; height: 8px; margin-right: 6px; }
+  .pics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #tree { width: 100%; display: block; margin: 2px 0 6px; overflow: visible; }
+  #tree .ax { font: 9px var(--mono); fill: var(--mute); } #tree .fr { fill: var(--ink); }
+  #tree .grid { stroke: rgba(239,233,223,.08); } #tree .br { fill: none; stroke-width: 2.5; }
+  #tree .hit { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; }
+  #tree .front { stroke: #fff; stroke-dasharray: 3 3; }
+  @media (max-width: 820px) {
+    body::after { width: 100%; top: auto; height: calc(42% + 280px);
+                  background: linear-gradient(to bottom, rgba(8,7,9,0), rgba(8,7,9,.08) 50px, rgba(8,7,9,.28) 100px, rgba(8,7,9,.55) 150px, rgba(8,7,9,.78) 200px, rgba(8,7,9,.9) 250px, rgba(8,7,9,.92)); }
+    header { top: calc(14px + env(safe-area-inset-top)); left: 16px; }
+    header h1 { font-size: 22px; }
+    #panel { top: auto; bottom: calc(58px + env(safe-area-inset-bottom)); left: 16px; right: 16px; width: auto; max-height: 42%; }
+    #panel h2 { font-size: 38px; }
+    nav { left: 16px; right: 16px; bottom: calc(14px + env(safe-area-inset-bottom)); overflow-x: auto; gap: 14px; scrollbar-width: none; }
+    nav button span, nav .hint { display: none; }
+  }
+  @media (min-width: 640px) and (max-width: 820px) {   /* tablets in portrait: two columns */
+    #panel { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; align-items: start; }
+    #panel .pb:empty { display: none; } #panel:has(.pb:empty) { grid-template-columns: 1fr; max-width: 520px; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+  "@sparkjsdev/spark": "https://sparkjs.dev/releases/spark/2.4.0/spark.module.js" } }
+</script>
+</head>
+<body>
+<div id="glow"></div><div id="vig"></div><div id="grain"></div>
+<canvas id="c"></canvas>
+<header>
+  <h1>KnittedHand</h1>
+  <p>phone photos → 3D hand → knitted glove · <a href="https://github.com/colingalbraith/KnittedHand">code</a></p>
+  <p>made by <a href="https://github.com/colingalbraith">colingalbraith</a> · <a href="https://colingalbraith.github.io">website</a></p>
+</header>
+<aside id="panel"></aside>
+<nav id="nav"></nav>
+<div id="tip"></div>
+<div id="loading"></div>
+<div id="splash"><canvas></canvas><p>KnittedHand</p><small>knitting the page…</small></div>
+<script>
+// Splash: a swatch knits on, course by course, while the scan loads. Stitch shapes are the knit / purl yarn
+// templates from colingalbraith.github.io, drawn as shaded 2D tubes. Red yarn with a cream hand in colourwork.
+(() => {
+  const el = document.getElementById("splash"), cv = el.querySelector("canvas"), ctx = cv.getContext("2d");
+  const HAND = ["           #", "          ###", "       #  ###  #", "      ### ### ###", "      ### ### ###", "      ### ### ###  #", "      ### ### ### ###", "      ### ### ### ###", "      ### ### ### ###", " #    ### ### ### ###", " ##   ### ### ### ###", " ###  ###############", "  ### ###############", "   ##################", "   ##################", "    #################", "     ################", "      ###############", "      ###############", "      ###############", "      ###############", "       #############", "         #########", "         #########", "         #########", "         #########"];
+  const R = 30, C = 29, r = 0.15, my = 2, mx = 3;   // rows, columns, yarn radius (stitch units), motif offset
+  const mid = (a, b) => a.map((c, i) => (c + b[i]) / 2);
+  const knit = (() => { const c1l = [.1875, .4375, r], c0l = [.3375, .855, -r], c0r = [.6625, .855, -r], c1r = [.8125, .4375, r];
+    return [[.375, -.375, r], [.3125, 0, r], [.25, .25, r], c1l, [.125, .625, 0], [.1875, .75, -r], c0l,
+      [.5, .875, -r], c0r, [.8125, .75, -r], [.875, .625, 0], c1r, [.75, .25, r], [.6875, 0, r], [.625, -.375, r]]; })();
+  const purl = L => [[L ? .25 : .75, 1.25, r], [L ? .3125 : .6875, 1, r], [L ? .3375 : .6625, .855, r], [L ? .375 : .625, .625, 0],
+    [L ? .1875 : .8125, .4375, -r], [L ? 0 : 1, .4, -r], [L ? -.1875 : 1.1875, .4375, -r]];
+  const cr = (a, b, c, d, t) => a.map((_, k) => 0.5 * (2 * b[k] + (-a[k] + c[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (-a[k] + 3 * b[k] - 3 * c[k] + d[k]) * t * t * t));
+  const spline = P => { const out = []; for (let i = 1; i < P.length - 2; i++) for (let s = 0; s < 8; s++) out.push(cr(P[i - 1], P[i], P[i + 1], P[i + 2], s / 8)); out.push(P[P.length - 2]); return out; };
+  // stitches in knitting order: top course first, the carriage alternating direction
+  const St = [];
+  for (let row = 0; row < R; row++) for (let k = 0; k < C; k++) {
+    const col = row % 2 ? C - 1 - k : k, y = R - 1 - row, m = HAND[row - my]?.[col - mx] === "#";
+    const pieces = [knit, purl(true), purl(false)].map(T => spline(T.map(([u, t, z]) => [col + u, y + t, z])));
+    St.push({ pieces, cc: m, x: col + .5, y: y + .5 });
+  }
+  const YARN = [["#be0000", "#4a0306", "rgba(255,170,160,.55)"], ["#f1ece4", "#8f8b85", "rgba(255,255,255,.85)"]];
+  const full = document.createElement("canvas"), fc = full.getContext("2d");   // the finished swatch, drawn once
+  let W, H, d, s, ox, oy;
+  const X = p => ox + p[0] * s, Y = p => oy - p[1] * s;
+  function paint() {
+    fc.setTransform(d, 0, 0, d, 0, 0); fc.clearRect(0, 0, W, H); fc.lineCap = fc.lineJoin = "round";
+    for (const [lo, hi] of [[-1, -r / 3], [-r / 3, r / 3], [r / 3, 1]])      // back to front
+      for (const [pass, wf] of [[1, 2 * r], [0, 1.45 * r], [2, .4 * r]]) {   // outline, body, highlight
+        fc.lineWidth = wf * s;
+        for (const st of St) {
+          fc.strokeStyle = YARN[+st.cc][pass];
+          for (const P of st.pieces) {
+            let open = false;
+            fc.beginPath();
+            for (let j = 0; j < P.length; j++) {
+              const q = P[j], inb = q[2] >= lo && q[2] <= hi + 1e-9 || (j && P[j - 1][2] >= lo && P[j - 1][2] <= hi);
+              const x = X(q) - (pass === 2 ? .05 * s : 0), y = Y(q) - (pass === 2 ? .06 * s : 0);
+              if (inb) { open ? fc.lineTo(x, y) : fc.moveTo(x, y); open = true; } else open = false;
+            }
+            fc.stroke();
+          }
+        }
+      }
+  }
+  const size = () => {
+    d = devicePixelRatio || 1; W = innerWidth; H = innerHeight;
+    for (const c of [cv, full]) { c.width = W * d; c.height = H * d; }
+    s = Math.min(300, W * .6) / C; ox = (W - C * s) / 2; oy = H / 2 - 40 + R * s / 2;
+    paint();
+  };
+  size(); addEventListener("resize", size);
+  const blit = (x0, y0, x1, y1) => { const w = (x1 - x0) * d, h = (y1 - y0) * d;   // copy a region of the swatch (screen px)
+    if (w > 0 && h > 0) ctx.drawImage(full, x0 * d, y0 * d, w, h, x0 * d, y0 * d, w, h); };
+  function draw(p) {   // p: stitches knitted so far; reveal finished rows, the current row up to the carriage, and fade in its newest stitch
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    const row = Math.floor(p / C), yRow = Y([0, R - row]), pad = s;
+    blit(0, 0, W, yRow);
+    if (row >= R) return;
+    const k = p - row * C, ltr = row % 2 === 0, x0 = ox - pad, x1 = ox + C * s + pad, edge = ox + Math.floor(k) * s + (ltr ? 0 : 0);
+    const yB = Y([0, R - row - 1]);
+    if (ltr) blit(x0, yRow, ox + Math.floor(k) * s, yB); else blit(ox + (C - Math.floor(k)) * s, yRow, x1, yB);
+    const f = k - Math.floor(k), c = ltr ? Math.floor(k) : C - 1 - Math.floor(k);
+    ctx.globalAlpha = f; blit(ox + c * s, yRow, ox + (c + 1) * s, yB); ctx.globalAlpha = 1;
+  }
+  const N = St.length, t0 = performance.now(), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let done = 0, gone = false;
+  (function frame(now) {
+    if (gone) return;
+    // a steady 3 s knit, even when the page loads sooner; if loading takes longer, it waits on the last rows
+    const p = still ? N : Math.min(done ? N : N * .94, (now - t0) / 3000 * N);
+    draw(p);
+    if (done && p >= N && now - done > 400) { gone = true; el.classList.add("out"); setTimeout(() => el.remove(), 700); return; }
+    requestAnimationFrame(frame);
+  })(t0);
+  window.splashDone = () => { done = performance.now(); };
+})();
+</script>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { PLYLoader } from "three/addons/loaders/PLYLoader.js";
+import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
+
+const $ = id => document.getElementById(id);
+const data = await (await fetch("data.json", { cache: "no-cache" })).json();
+const G = data.gauge, tubes = data.tubes, A = data.anim;
+const clamp01 = x => Math.min(1, Math.max(0, x)), lerp = (a, b, t) => a + (b - a) * t;
+
+// ---- scene ----
+const renderer = new THREE.WebGLRenderer({ canvas: $("c"), antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.localClippingEnabled = true;
+const scene = new THREE.Scene();
+scene.add(new SparkRenderer({ renderer }));
+const camera = new THREE.PerspectiveCamera(35, 1, 1, 6000);
+camera.up.set(0, 0, 1);
+scene.add(camera);
+const controls = new OrbitControls(camera, renderer.domElement);
+Object.assign(controls, { enableDamping: true, autoRotate: true, autoRotateSpeed: 0.6, minDistance: 120, maxDistance: 1600 });
+let lastTouch = -1e9;
+renderer.domElement.addEventListener("pointerdown", () => { controls.autoRotate = false; lastTouch = performance.now(); stopTour(); });
+scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3540, 1.4));
+const sun = new THREE.DirectionalLight(0xffffff, 1.8);
+sun.position.set(0.6, 1, 0.4); camera.add(sun);
+
+// the calib.io board: 25 x 18 squares of 7.5 mm on white paper, board coordinates in mm
+{
+  const S = 7.5, m = 12, c = document.createElement("canvas"), px = 8;
+  const x0 = -S - m, y0 = -S - m, w = 25 * S + 2 * m, h = 18 * S + 2 * m;
+  c.width = w * px; c.height = h * px;
+  const g = c.getContext("2d");
+  g.fillStyle = "#f4f1ea"; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = "#1b1a1c";
+  for (let i = -1; i < 24; i++) for (let j = -1; j < 17; j++)
+    if ((i + j) % 2 === 0) g.fillRect((i * S - x0) * px, c.height - ((j + 1) * S - y0) * px, S * px, S * px);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
+  board.position.set(x0 + w / 2, y0 + h / 2, -0.4);
+  scene.add(board);
+}
+
+// ---- objects, loaded when first needed ----
+const objs = {};
+const clip = new THREE.Plane(new THREE.Vector3(...A.axis), 0);  // keeps the side toward the fingers
+const plyMesh = async (url, opts = {}) => {
+  const g = await new PLYLoader().loadAsync(url);
+  g.computeVertexNormals();
+  return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, ...opts }));
+};
+const loaders = {
+  splat: async () => {   // 8 batches, largest splats first, so fading them in goes coarse -> fine
+    const grp = new THREE.Group();
+    const parts = [...Array(8).keys()].map(k => new SplatMesh({ url: `splat${k}.splat` }));
+    await Promise.all(parts.map(p => p.initialized));
+    grp.add(...parts);
+    return grp;
+  },
+  scan: () => plyMesh("scan.ply", { clippingPlanes: [clip] }),
+  mesh: () => plyMesh("mesh.ply"),
+  cams: async () => {
+    const grp = new THREE.Group(), [W, H] = data.size, f = data.K[0][0], cx = data.K[0][2], cy = data.K[1][2], D = 16;
+    const corners = [[0, 0], [W, 0], [W, H], [0, H]].map(([u, v]) => new THREE.Vector3((u - cx) / f * D, (v - cy) / f * D, D));
+    const lines = [], tl = new THREE.TextureLoader();
+    data.cams.forEach((cam, i) => {
+      const R = new THREE.Matrix3().set(...cam.R.flat()), C = new THREE.Vector3(...cam.c);
+      const w = corners.map(p => p.clone().applyMatrix3(R).add(C));
+      for (const p of w) lines.push(C, p);
+      for (let k = 0; k < 4; k++) lines.push(w[k], w[(k + 1) % 4]);
+      const g = new THREE.BufferGeometry().setFromPoints([w[0], w[1], w[2], w[0], w[2], w[3]]);
+      g.setAttribute("uv", new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0], 2));
+      const tex = tl.load(cam.img); tex.colorSpace = THREE.SRGBColorSpace;
+      const q = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }));
+      q.userData.cam = i;
+      grp.add(q);
+    });
+    grp.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lines),
+      new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25 })));
+    grp.userData.quads = grp.children.filter(o => o.isMesh);
+    return grp;
+  },
+};
+const camOpacity = fn => objs.cams?.userData.quads.forEach((q, i) => q.material.opacity = fn(i));
+
+// the 8000-vertex mesh the glove code analyses: tube colours, glove coverage, geodesic height
+const PALETTE = ["#e4572e", "#f3a712", "#8fc93a", "#3fa7d6", "#9b5de5", "#f15bb5", "#00bbf9", "#fee440", "#c9b79c"];
+const ids = Object.keys(tubes).map(Number);
+const tubeColor = {}; ids.forEach((id, k) => tubeColor[id] = new THREE.Color(PALETTE[k % PALETTE.length]));
+tubeColor[-1] = new THREE.Color("#55515a");
+const geo = new THREE.BufferGeometry();
+geo.setAttribute("position", new THREE.Float32BufferAttribute(data.V, 3));
+geo.setIndex(data.F); geo.computeVertexNormals();
+// tubes, coloured per pixel: each triangle knows its corners' tubes and picks the one whose height range holds the pixel,
+// so boundaries follow exact height lines (a tube starts where its parent's range ends)
+const slot = L => L < 0 ? 15 : L;
+const range = L => L < 0 ? [-1e9, 1e9] : tubes[L].h;   // the wrist is a cut across the long axis, not a height
+const WP = data.wristPlane, wristSide = p => p[0] * WP.axis[0] + p[1] * WP.axis[1] + p[2] * WP.axis[2] - WP.c;
+const tubeGeo = geo.toNonIndexed();
+{
+  const n = data.F.length, labs = new Float32Array(n * 3), bary = new Float32Array(n * 3), dist = new Float32Array(n);
+  for (let f = 0; f < n; f += 3) for (let k = 0; k < 3; k++) {
+    dist[f + k] = data.d[data.F[f + k]];
+    for (let j = 0; j < 3; j++) labs[(f + k) * 3 + j] = slot(data.label[data.F[f + j]]);
+    bary[(f + k) * 3 + k] = 1;
+  }
+  tubeGeo.setAttribute("labs", new THREE.BufferAttribute(labs, 3));
+  tubeGeo.setAttribute("bary", new THREE.BufferAttribute(bary, 3));
+  tubeGeo.setAttribute("dist", new THREE.BufferAttribute(dist, 1));
+}
+const TU = {
+  uR: { value: [...Array(16)].map((_, i) => new THREE.Vector2(...(i === 15 ? range(-1) : tubes[i] ? range(i) : [1e9, 1e9]))) },
+  uC: { value: [...Array(16)].map((_, i) => { const c = tubeColor[i === 15 ? -1 : i] || tubeColor[-1]; return new THREE.Vector3(c.r, c.g, c.b); }) },
+  uHotT: { value: -2 }, uAx: { value: new THREE.Vector3(...WP.axis) }, uCut: { value: WP.c },
+};
+const PICK_V = ["#include <common>\nattribute vec3 labs, bary; attribute float dist; varying vec3 vLabs, vB, vP; varying float vD;",
+                "#include <begin_vertex>\nvLabs = labs; vB = bary; vD = dist; vP = position;"];
+const PICK_F = "#include <common>\nuniform vec2 uR[16]; uniform vec3 uC[16]; uniform float uHotT, uCut; uniform vec3 uAx; varying vec3 vLabs, vB, vP; varying float vD;";
+const PICK = `
+      int L[3] = int[3](int(vLabs.x + 0.5), int(vLabs.y + 0.5), int(vLabs.z + 0.5));
+      float best = -1.0; int pick = L[0];
+      bool inWrist = dot(vP, uAx) < uCut;
+      for (int i = 0; i < 3; i++) {
+        vec2 r = uR[L[i]];
+        if ((L[i] == 15) != inWrist) continue;
+        if (vD < r.x - 0.01 || vD > r.y + 0.01) continue;
+        float w = 0.0;
+        for (int j = 0; j < 3; j++) if (L[j] == L[i]) w += vB[j];
+        if (w > best) { best = w; pick = L[i]; }
+      }`;
+const pickShader = (sh, uniforms, color) => {
+  Object.assign(sh.uniforms, TU, uniforms);
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", PICK_V[0]).replace("#include <begin_vertex>", PICK_V[1]);
+  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", PICK_F).replace("#include <color_fragment>", PICK + color);
+};
+const tubeMat = new THREE.MeshStandardMaterial({ roughness: 0.75 });
+tubeMat.onBeforeCompile = sh => pickShader(sh, {}, `
+      vec3 col = uC[pick];
+      if (uHotT > -1.5 && float(pick) != uHotT) col *= 0.3;
+      diffuseColor.rgb = col;`);
+const tubeMesh = new THREE.Mesh(tubeGeo, tubeMat);
+// the same choice on the CPU, for hovering
+function tubeAt(hit) {
+  const f = hit.faceIndex * 3, L = [0, 1, 2].map(j => data.label[data.F[f + j]]), b = hit.barycoord;
+  const w = b ? [b.x, b.y, b.z] : [1, 0, 0], d = L.reduce((s, _, j) => s + w[j] * data.d[data.F[f + j]], 0);
+  let best = -1, pick = L[0];
+  const inWrist = wristSide(hit.point.toArray()) < 0;
+  for (const l of L) {
+    const [lo, hi] = range(l);
+    if ((l < 0) !== inWrist) continue;
+    if (d < lo - 0.01 || d > hi + 0.01) continue;
+    const s = L.reduce((a, m, j) => a + (m === l ? w[j] : 0), 0);
+    if (s > best) { best = s; pick = l; }
+  }
+  return pick;
+}
+function paintTubes(hot = null) { TU.uHotT.value = hot === null ? -2 : slot(hot); }
+// glove coverage, cut per pixel at a height: the whole cuff, palm and joins, a sleeve of `rounds` rows on each finger
+const gloveGeo = new THREE.BufferGeometry();
+gloveGeo.setAttribute("position", geo.getAttribute("position")); gloveGeo.setAttribute("normal", geo.getAttribute("normal"));
+gloveGeo.setIndex(geo.getIndex());
+gloveGeo.setAttribute("dist", new THREE.Float32BufferAttribute(data.d, 1));
+gloveGeo.setAttribute("cut", new THREE.Float32BufferAttribute(data.label.map(L => {
+  const t = tubes[L]; return t?.tip ? t.h[0] + t.rounds * 10 / G.rows_per_cm : 1e4; }), 1));
+const gloveMat = new THREE.MeshStandardMaterial({ roughness: 0.95 });
+gloveMat.onBeforeCompile = sh => {
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float dist, cut; varying float vD, vC;")
+    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvD = dist; vC = cut;");
+  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vD, vC;")
+    .replace("#include <color_fragment>", `
+      float e = vD - vC, w = max(fwidth(vD), 1e-3);
+      diffuseColor.rgb = mix(vec3(0.515, 0.0, 0.0), vec3(0.58, 0.32, 0.22), smoothstep(-w, w, e));`);
+};
+const gloveMesh = new THREE.Mesh(gloveGeo, gloveMat);
+
+// geodesic height: a front rising from the wrist, contour lines every 5 mm
+const U = { uH: { value: 0 }, uHot: { value: -2 } };
+const geoMat = new THREE.MeshStandardMaterial({ roughness: 0.8 });
+geoMat.onBeforeCompile = sh => {
+  pickShader(sh, U, `
+      vec3 col = vec3(0.30, 0.29, 0.32);
+      if (inWrist) col = vec3(0.20, 0.13, 0.36) * 0.8;
+      else if (vD <= uH) {
+        float t = vD / 175.0;
+        col = t < 0.5 ? mix(vec3(0.20, 0.13, 0.36), vec3(0.80, 0.25, 0.33), t * 2.0) : mix(vec3(0.80, 0.25, 0.33), vec3(0.99, 0.80, 0.40), t * 2.0 - 1.0);
+        float iso = abs(fract(vD / 5.0 - 0.5) - 0.5) * 5.0 / max(fwidth(vD), 1e-3);
+        col *= mix(0.45, 1.0, smoothstep(0.5, 1.5, iso));
+      }
+      if (!inWrist) col = mix(col, vec3(1.0), 1.0 - smoothstep(0.0, 1.5, abs(vD - uH)));
+      if (uHot > -1.5 && float(pick) != uHot) col *= 0.3;
+      diffuseColor.rgb = col;`);
+  sh.fragmentShader = sh.fragmentShader.replace("uniform float uHotT, uCut;", "uniform float uHotT, uCut, uH, uHot;");
+};
+const geoMesh = new THREE.Mesh(tubeGeo, geoMat);
+const markers = new THREE.Group();
+for (const n of data.nodes) if (n.kind !== "root") {
+  const s = new THREE.Mesh(new THREE.SphereGeometry(n.kind === "tip" ? 3.2 : 2.6, 20, 12),
+    new THREE.MeshBasicMaterial({ color: n.kind === "tip" ? 0xbe0000 : 0xffffff, depthTest: false }));
+  s.position.set(...n.p); s.renderOrder = 3; s.userData.h = n.h;
+  markers.add(s);
+}
+Object.assign(objs, { tubes: tubeMesh, glove: gloveMesh, geo: geoMesh, markers });
+scene.add(tubeMesh, gloveMesh, geoMesh, markers);
+
+// girth ring: the level set of geodesic height h, length summed per tube
+const ringGeo = new THREE.BufferGeometry();
+const ring = new THREE.LineSegments(ringGeo, new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false }));
+ring.renderOrder = 2; objs.ring = ring; scene.add(ring);
+function levelSet(h) {
+  const P = data.V, d = data.d, F = data.F, pts = [], len = {};
+  const at = (a, b) => { const t = (h - d[a]) / (d[b] - d[a]); return [0, 1, 2].map(k => P[3 * a + k] + t * (P[3 * b + k] - P[3 * a + k])); };
+  for (let f = 0; f < F.length; f += 3) {
+    const v = [F[f], F[f + 1], F[f + 2]], s = [];
+    for (let e = 0; e < 3; e++) { const a = v[e], b = v[(e + 1) % 3]; if ((d[a] - h) * (d[b] - h) < 0) s.push(at(a, b)); }
+    if (s.length !== 2) continue;
+    pts.push(...s[0], ...s[1]);
+    const L = data.label[v[0]];
+    len[L] = (len[L] || 0) + Math.hypot(s[0][0] - s[1][0], s[0][1] - s[1][1], s[0][2] - s[1][2]);
+  }
+  ringGeo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+  return len;
+}
+const loopsFor = girth => Math.round(girth / 10 * (1 - G.ease) * G.loops_per_cm);
+
+// ---- steps: what each shows, its camera, its animation over f = 0..1 ----
+const HAND = new THREE.Vector3(91, 59, 92);
+// r: distance; w, h: half-width and half-height in mm that must fit on screen (decide the distance on small screens)
+const far = { r: 820, w: 250, h: 245, el: 0.78, target: new THREE.Vector3(60, 55, 70) }, near = { r: 560, w: 115, h: 170, el: 0.42, target: HAND };
+const touch = matchMedia("(hover: none)").matches ? "Tap" : "Hover";
+const STEPS = [
+  { key: "capture", title: "Capture", show: ["cams", "splat"], view: far, dur: 7000,
+    facts: "80 photos → 62 cameras placed<br>board 18 × 25 squares · 7.5 mm",
+    text: `<p>80 photos are taken around the hand, with the fingertips resting on a printed checkerboard. The board lets us solve for the lens intrinsics and each camera's pose in millimetres (OpenCV calibration, then PnP per photo), even where the fingers hide part of it.</p>
+      <div id="camview"><p class="note">${touch} a photo.</p></div>`,
+    anim() { camOpacity(() => 0.9); objs.splat.children.forEach(p => p.opacity = 1); } },
+  { key: "splat", title: "Splat", show: ["splat"], view: near, dur: 8000,
+    facts: "photos + masks → splat.pt<br>162,566 splats · 90,922 on the hand",
+    text: `<p>MediaPipe finds the hand, and its 21 keypoints prompt SAM 2.1, which tracks a mask through the whole orbit. A 2D Gaussian splat (gsplat) is then trained on the masked photos until it matches every camera.</p>
+      <p class="note">It builds up from the 150 biggest splats to all 90,922.</p>`,
+    anim(f) { objs.splat.children.forEach((p, k) => p.opacity = clamp01((f - k * 0.1) / 0.1)); } },
+  { key: "scan", title: "Scan", show: ["scan", "cams"], view: far, dur: 7000,
+    facts: "splat depth → surface.ply<br>200,199 vertices · open at the wrist",
+    text: `<p>Depth rendered from the splat at every camera is fused into a TSDF volume, giving the measured surface. Each patch shows up with the first camera that saw it.</p>`,
+    anim(f) {
+      const n = data.cams.length, k = Math.min(n, Math.floor(clamp01(f / 0.8) * n));
+      objs.scan.geometry.setDrawRange(0, f > 0.9 ? Infinity : A.scanSteps[k] * 3);
+      clip.constant = -A.far + 5;
+      camOpacity(i => i === k ? 1 : i < k ? 0.3 : 0.08);
+    } },
+  { key: "mesh", title: "Mesh", show: ["scan", "mesh"], view: near, dur: 8000,
+    facts: "surface.ply → hand.ply<br>watertight · true scale, mm",
+    text: `<p>The scan is cut at the wrist, Poisson-reconstructed, and re-meshed with marching cubes, so it's watertight by construction. Teal parts weren't visible in any photo; the Poisson surface fills them in.</p>
+      <div class="legend"><span><i style="background:#9c6f5f"></i>measured</span><span><i style="background:#5abec8"></i>filled</span></div>`,
+    anim(f) {
+      const cut = f < 0.35;
+      objs.scan.visible = cut; objs.mesh.visible = !cut;
+      objs.scan.geometry.setDrawRange(0, Infinity);
+      clip.constant = -lerp(A.far - 5, A.cut, clamp01(f / 0.3));
+      const grow = clamp01((f - 0.35) / 0.5);
+      objs.mesh.geometry.setDrawRange(0, Math.round(lerp(A.meshMeasured, A.meshFaces, grow)) * 3);
+    } },
+  { key: "geo", title: "Geodesics", show: ["geo", "markers"], view: near, dur: 10000,
+    facts: "hand.ply → exact geodesics (libigl)<br>5 peaks · 4 saddles · 1 merge tree",
+    text: `<p>Exact geodesic distance from the wrist along the surface (libigl). Fingertips are maxima and the webs between fingers are saddles; together they form a merge tree.</p>
+      <svg id="tree" viewBox="0 0 300 220"></svg>
+      <p class="note" id="tr">${touch} a branch.</p>`,
+    anim(f) {
+      const h = 175 * clamp01(f / 0.8);
+      U.uH.value = h;
+      markers.children.forEach(s => s.scale.setScalar(clamp01((h - s.userData.h) / 5) || 1e-3));
+      const y = treeY(h), fr = $("front");
+      if (fr) { fr.setAttribute("y1", y); fr.setAttribute("y2", y); $("frontT").setAttribute("y", y - 4); $("frontT").textContent = `${h.toFixed(0)} mm`; }
+    } },
+  { key: "tubes", title: "Tubes", show: ["tubes", "ring"], view: near, dur: 8000,
+    facts: "merge tree → 9 tubes<br>5 fingers · 3 joins · palm",
+    text: `<p>Each branch of the merge tree becomes a knitted tube. Its girth, measured on the level set at each height, sets how many stitches go around.</p>
+      <label for="h">height from wrist <b id="hv"></b></label>
+      <div class="play"><button id="hb">▶ play</button><input id="h" type="range" min="2" max="170" step="0.5" value="60"></div>
+      <div class="readout" id="ro"></div>
+      <div class="rows" id="list"></div>`,
+    anim(f) { if (tour) { $("h").value = 2 + 168 * clamp01(f / 0.85); $("h").update(); } } },
+  { key: "glove", title: "Glove", show: ["glove"], view: near, dur: 9000,
+    facts: "tubes → glove_bands.k<br>101 needles · 980 passes · 9,214 knits",
+    text: `<p>Girth sets the stitches around and length the number of rows, so the glove narrows where the hand does. The tubes compile to knitout for a Shima Seiki SWG091N2. Red shows what the glove covers.</p>
+      <div class="play"><button id="pb">▶ play</button><input id="ps" type="range" min="0" value="0"></div>
+      <canvas id="chart"></canvas>
+      <div class="legend"><span><i style="background:#c0533a"></i>knit front</span><span><i style="background:#e7a48f"></i>knit back</span>
+        <span><i style="background:#3a6ea5"></i>transfer</span><span><i style="background:#efe9df"></i>tuck / drop</span></div>
+      <p class="note" id="pn"></p>
+      <div class="pics"><img src="glove_back.webp" alt="Knitted glove, back"><img src="glove_palm.webp" alt="Knitted glove, palm"></div>` },
+];
+
+// ---- merge tree diagram: height up, one column per fingertip ----
+const treeY = h => 205 - h / 180 * 190;
+function drawTree() {
+  const ns = data.nodes, kids = id => ns.filter(n => n.parent === id), X = {};
+  const tips = ns.filter(n => n.kind === "tip"), gap = 220 / (tips.length - 1);
+  const place = n => X[n.id] = n.kind === "tip" ? 60 + n.order * gap : kids(n.id).map(place).reduce((a, b) => a + b) / kids(n.id).length;
+  const root = ns.find(n => n.kind === "root"); place(root);
+  const byId = Object.fromEntries(ns.map(n => [n.id, n]));
+  let s = [0, 50, 100, 150].map(h => `<text x="0" y="${treeY(h) + 3}" class="ax">${h}</text><line x1="26" x2="296" y1="${treeY(h)}" y2="${treeY(h)}" class="grid"/>`).join("");
+  for (const n of ns) if (n.parent !== null) {
+    const p = byId[n.parent], d = `M${X[n.id]} ${treeY(n.h)} V${treeY(p.h)} H${X[p.id]}`, c = "#" + (tubeColor[n.id] || tubeColor[-1]).getHexString();
+    s += `<path d="${d}" stroke="${c}" class="br"/><path d="${d}" class="hit" data-id="${n.id}"/>`;
+  }
+  for (const n of ns) s += n.kind === "root" ? `<rect x="${X[n.id] - 3}" y="${treeY(0) - 3}" width="6" height="6" fill="#8f897f"/><text x="${X[n.id] + 8}" y="${treeY(0) + 3}" class="ax">wrist</text>`
+    : `<circle cx="${X[n.id]}" cy="${treeY(n.h)}" r="${n.kind === "tip" ? 3.5 : 3}" fill="${n.kind === "tip" ? "#be0000" : "#efe9df"}"/>`;
+  s += `<line id="front" x1="26" x2="296" class="front"/><text id="frontT" x="296" text-anchor="end" class="ax fr"></text>`;
+  const svg = $("tree"); svg.innerHTML = s;
+  svg.onpointerover = e => { const id = e.target.dataset?.id; if (id === undefined) return; U.uHot.value = +id;
+    const t = tubes[id]; $("tr").innerHTML = `<b>${t.name}</b> · ${t.h[0].toFixed(0)}–${t.h[1].toFixed(0)} mm from the wrist`; };
+  svg.onpointerout = () => { U.uHot.value = -2; $("tr").textContent = `${touch} a branch.`; };
+}
+
+// ---- navigation and autoplay ----
+const nav = $("nav");
+nav.innerHTML = STEPS.map((s, i) => `<button data-i="${i}"><b>0${i + 1}</b><span>${s.title}</span></button>`).join("") +
+  `<button id="tour"></button><span class="hint">drag to orbit · scroll to zoom · ← →</span><i id="prog"></i>`;
+let cur = -1, tween = null, stepStart = 0, tour = true;
+nav.onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "tour") { tour ? stopTour() : startTour(); return; }
+  stopTour(); go(+b.dataset.i);
+};
+addEventListener("keydown", e => { if (e.key === "ArrowRight") { stopTour(); go(cur + 1); } if (e.key === "ArrowLeft") { stopTour(); go(cur - 1); } });
+function startTour() { tour = true; $("tour").textContent = "❚❚ autoplay"; stepStart = performance.now(); }
+function stopTour() { if (!tour) return; tour = false; $("tour").textContent = "▶ autoplay"; $("prog").style.width = 0; }
+$("tour").textContent = "❚❚ autoplay";
+$("panel").addEventListener("pointerdown", stopTour);
+
+async function go(i) {
+  if (i < 0 || i >= STEPS.length || i === cur) return;
+  cur = i; stepStart = 0;
+  const s = STEPS[i];
+  $("tip").style.display = "none";
+  nav.querySelectorAll("[data-i]").forEach(b => b.classList.toggle("on", +b.dataset.i === i));
+  const cut = s.text.indexOf("</p>") + 4;  // intro paragraph | interactive part
+  $("panel").innerHTML = `<div class="pa"><div class="idx">0${i + 1} / 0${STEPS.length}</div><h2>${s.title}</h2><div class="facts">${s.facts}</div>${s.text.slice(0, cut)}</div><div class="pb">${s.text.slice(cut)}</div>`;
+  const off = camera.position.clone().sub(controls.target);
+  tween = { t0: performance.now(), r0: off.length(), e0: Math.asin(off.z / off.length()), q0: controls.target.clone(), v: s.view };
+  for (const k of s.show) if (!objs[k]) {
+    $("loading").textContent = "loading…";
+    objs[k] = await loaders[k](); scene.add(objs[k]);
+    $("loading").textContent = "";
+  }
+  if (cur !== i) return;
+  for (const [k, o] of Object.entries(objs)) o.visible = s.show.includes(k);
+  setup[s.key]?.();
+  stepStart = performance.now(); lastTouch = -1e9;
+}
+
+const setup = {
+  geo() { drawTree(); U.uHot.value = -2; },
+  tubes() {
+    const sorted = ids.slice().sort((a, b) => tubes[b].h[1] - tubes[a].h[1]);
+    $("list").innerHTML = `<span class="hd"></span><span class="hd">tube</span><span class="hd num">loops</span><span class="hd num">rounds</span>` +
+      sorted.map(id => `<span class="sw" style="background:#${tubeColor[id].getHexString()}"></span><span data-id="${id}">${tubes[id].name}</span>
+        <span class="num">${tubes[id].loops}</span><span class="num">${tubes[id].rounds}</span>`).join("");
+    const update = () => {
+      const h = +$("h").value, len = levelSet(h);
+      $("h").style.setProperty("--p", (h - 2) / 168 * 100 + "%");
+      $("hv").textContent = h.toFixed(0) + " mm";
+      const parts = Object.entries(len).filter(([L]) => tubes[L]).sort((a, b) => b[1] - a[1]);
+      $("ro").innerHTML = parts.length ? parts.map(([L, g]) =>
+        `<b>${tubes[L].name}</b>  ${g.toFixed(0)} mm → ${loopsFor(g)} loops`).join("<br>") : "wrist: knitted as a rib cuff";
+    };
+    // play sweeps the level set from the wrist to the fingertips in 6 s; dragging the slider stops it
+    let playing = false, last = 0;
+    const label = () => $("hb").textContent = playing ? "❚❚ pause" : "▶ play";
+    $("h").update = update;
+    $("h").oninput = () => { playing = false; label(); update(); };
+    $("hb").onclick = () => { playing = !playing; if (playing && +$("h").value >= 170) $("h").value = 2; last = performance.now(); label(); };
+    const tick = now => {
+      if (STEPS[cur].key !== "tubes") return;
+      if (playing) {
+        const h = Math.min(170, +$("h").value + 168 * Math.max(0, now - last) / 6000);
+        $("h").value = h; update(); if (h >= 170) { playing = false; label(); }
+      }
+      last = now; requestAnimationFrame(tick);
+    };
+    update(); requestAnimationFrame(tick);
+  },
+  glove() {
+    const ps = $("ps"); ps.max = chart.rows.length;
+    let playing = false, n = chart.rows.length, last = performance.now();
+    const draw = () => { ps.value = n; ps.style.setProperty("--p", n / chart.rows.length * 100 + "%"); chart.draw(n); $("pn").textContent = `pass ${Math.floor(n)} / ${chart.rows.length} · ${chart.knitsUpTo(n).toLocaleString()} knits`; };
+    const label = () => $("pb").textContent = playing ? "❚❚ pause" : "▶ play";
+    $("pb").onclick = () => { playing = !playing; if (playing && n >= chart.rows.length) n = 0; label(); };
+    ps.oninput = () => { n = +ps.value; playing = false; label(); draw(); };
+    const tick = now => {
+      if (STEPS[cur].key !== "glove") return;
+      now = now ?? performance.now(); const dt = Math.max(0, now - last); last = now;
+      if (playing) { n = Math.min(chart.rows.length, n + chart.rows.length * dt / 8000); if (n >= chart.rows.length) { playing = false; label(); } draw(); }
+      requestAnimationFrame(tick);
+    };
+    draw(); tick();
+    if (tour) { n = 0; playing = true; label(); }
+  },
+};
+
+// ---- knitout chart: one row per carriage pass, one column per needle ----
+const chart = await (async () => {
+  const text = await (await fetch("glove_bands.k")).text(), rows = [];
+  let key = null;
+  for (const line of text.split("\n")) {
+    const t = line.trim().split(/\s+/), op = t[0];
+    if (!op || op[0] === ";") continue;
+    let n, kind;
+    if (op === "knit" || op === "tuck") { n = +t[2].slice(1); kind = op === "tuck" ? "t" : t[2][0]; }
+    else if (op === "xfer") { n = +t[1].slice(1); kind = "x"; }
+    else if (op === "drop") { n = +t[1].slice(1); kind = "t"; }
+    else { key = null; continue; }
+    const k = op === "xfer" || op === "drop" ? op : op + t[1];
+    if (k !== key) { rows.push([]); key = k; }
+    rows.at(-1).push([n, kind]);
+  }
+  const colors = { f: "#c0533a", b: "#e7a48f", x: "#3a6ea5", t: "#efe9df" };
+  const maxN = Math.max(...rows.flat().map(c => c[0])) + 1;
+  const knitsBefore = [0]; rows.forEach(r => knitsBefore.push(knitsBefore.at(-1) + r.filter(c => c[1] === "f" || c[1] === "b").length));
+  return {
+    rows,
+    knitsUpTo: n => knitsBefore[Math.max(0, Math.floor(n))],
+    draw(n) {
+      const c = $("chart"); if (!c) return;
+      c.width = maxN * 3; c.height = rows.length;
+      const g = c.getContext("2d");
+      for (let y = 0; y < Math.floor(n); y++) for (const [x, k] of rows[y]) { g.fillStyle = colors[k]; g.fillRect(x * 3, y, 3, 1); }
+    },
+  };
+})();
+
+// ---- hover: camera photos, tubes, geodesic height ----
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), tip = $("tip");
+let hot = null;
+const inspect = e => {
+  mouse.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const key = STEPS[cur]?.key;
+  let text = "";
+  if (key === "tubes") {
+    const hit = ray.intersectObject(tubeMesh)[0], label = hit ? tubeAt(hit) : null, t = tubes[label];
+    if (hit) text = t ? `${t.name} · ${t.loops} loops × ${t.rounds} rounds${t.narrowings ? ` · ${t.narrowings} narrowing${t.narrowings > 1 ? "s" : ""}` : ""}` : "wrist · 4 cm rib cuff";
+    if (label !== hot) { hot = label; paintTubes(hot); document.querySelectorAll("#list [data-id]").forEach(s => s.classList.toggle("hot", +s.dataset.id === hot)); }
+  } else if (key === "geo") {
+    const hit = ray.intersectObject(geoMesh)[0];
+    if (hit) { const f = hit.faceIndex * 3, b = hit.barycoord || { x: 1, y: 0, z: 0 }, d = data.d, F = data.F;
+      text = tubeAt(hit) < 0 ? "wrist" : `${(d[F[f]] * b.x + d[F[f + 1]] * b.y + d[F[f + 2]] * b.z).toFixed(0)} mm from the wrist`; }
+  } else if (key === "capture" && objs.cams) {
+    const hit = ray.intersectObjects(objs.cams.userData.quads)[0];
+    if (hit) {
+      const i = hit.object.userData.cam;
+      text = `photo ${String(i + 1).padStart(2, "0")}`;
+      $("camview").innerHTML = `<figure><img src="${data.cams[i].img}" alt="Photo ${i + 1}"><figcaption>photo ${String(i + 1).padStart(2, "0")} / ${data.cams.length}</figcaption></figure>`;
+    }
+  }
+  tip.style.display = text ? "block" : "none";
+  tip.innerHTML = text;
+  tip.style.left = (e.clientX > innerWidth - 640 ? e.clientX - tip.offsetWidth - 14 : e.clientX + 14) + "px";
+  tip.style.top = e.clientY + 14 + "px";
+};
+renderer.domElement.addEventListener("pointermove", inspect);
+renderer.domElement.addEventListener("pointerdown", inspect);
+
+// ---- loop: camera eases to each step's distance and height but keeps turning ----
+const mobile = () => innerWidth <= 820;
+function resize() {
+  const W = innerWidth, H = innerHeight;
+  renderer.setSize(W, H, false); camera.aspect = W / H;
+  if (mobile()) camera.setViewOffset(W, H, 0, H * 0.21, W, H);   // hand above the bottom panel
+  else camera.setViewOffset(W, H, Math.min(190, W * 0.14), 0, W, H);  // hand left of the side panel
+  camera.updateProjectionMatrix();
+}
+const dist = v => { const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  return Math.max(v.r, v.w / (t * camera.aspect), mobile() ? v.h / (t * 0.56) : 0); };  // phones: the hand gets the top 56%
+addEventListener("resize", resize); resize();
+const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const glow = $("glow");
+renderer.setAnimationLoop(now => {
+  if (tween) {
+    const t = Math.min(1, (now - tween.t0) / 1400), k = ease(t), v = tween.v;
+    const off = camera.position.clone().sub(controls.target), az = Math.atan2(off.y, off.x);
+    const r = lerp(tween.r0, dist(v), k), el = lerp(tween.e0, v.el, k);
+    controls.target.lerpVectors(tween.q0, v.target, k);
+    camera.position.copy(controls.target).add(new THREE.Vector3(r * Math.cos(el) * Math.cos(az), r * Math.cos(el) * Math.sin(az), r * Math.sin(el)));
+    if (t === 1) tween = null;
+  }
+  if (now - lastTouch > 4000) controls.autoRotate = true;
+  if (cur >= 0 && stepStart) {
+    const s = STEPS[cur], f = (now - stepStart) / s.dur;
+    s.anim?.(clamp01(f));
+    if (tour) { $("prog").style.width = clamp01(f) * 100 + "%"; if (f >= 1) go((cur + 1) % STEPS.length); }
+  }
+  controls.update();
+  const g = HAND.clone().project(camera);  // keep the glow behind the hand
+  glow.style.transform = `translate(${(g.x + 1) / 2 * innerWidth}px, ${(1 - g.y) / 2 * innerHeight}px)`;
+  renderer.render(scene, camera);
+});
+camera.position.set(HAND.x + 700 * Math.cos(-0.9), HAND.y + 700 * Math.sin(-0.9), HAND.z + 600);
+controls.target.copy(HAND);
+go(0).finally(() => window.splashDone?.());
+</script>
+</body>
+</html>
