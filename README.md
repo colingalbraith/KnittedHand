@@ -3,6 +3,8 @@
 # 🧶 KnittedHand 🧶
 ### Phone Photos → Watertight, To-Scale 3D Hand Mesh → Fitted Knitted Glove
 
+**[Interactive walkthrough →](https://colingalbraith.github.io/KnittedHand/)**
+
 <img src="assets/turntable.gif" width="260" alt="The example hand mesh, example/hand.ply, turning">
 <img src="assets/glove_back.jpg" width="260" alt="The glove knitted for it, back of the hand">
 <img src="assets/glove_palm.jpg" width="260" alt="The glove knitted for it, palm side">
