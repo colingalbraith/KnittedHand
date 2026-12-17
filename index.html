@@ -272,10 +272,15 @@ const loaders = {
   mesh: () => plyMesh("mesh.ply"),
   glove: async () => {
     const [g, buf] = await Promise.all([new PLYLoader().loadAsync("mesh.ply"), (await fetch("glove.bin")).arrayBuffer()]);
-    g.computeVertexNormals();
-    const ib = new THREE.InterleavedBuffer(new Float32Array(buf), 3);
-    ["dist", "cut", "tau"].forEach((k, i) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(ib, 1, i)));
-    return new THREE.Mesh(g, gloveMat);
+    const a = new Float32Array(buf), n = a.length / 2, d = new Float32Array(n), label = new Int8Array(n), P = g.getAttribute("position");
+    let ws = 1;
+    for (let i = 0; i < n; i++) {
+      d[i] = a[2 * i]; label[i] = a[2 * i + 1];
+      if (label[i] < 0) ws = Math.max(ws, -wristSide([P.getX(i), P.getY(i), P.getZ(i)]));
+    }
+    GU.uWs.value = ws;
+    const pg = pickGeo(g, d, label); pg.computeVertexNormals();
+    return new THREE.Mesh(pg, gloveMat);
   },
   cams: async () => {
     const grp = new THREE.Group(), [W, H] = data.size, f = data.K[0][0], cx = data.K[0][2], cy = data.K[1][2], D = 16;
@@ -314,18 +319,21 @@ geo.setIndex(data.F); geo.computeVertexNormals();
 const slot = L => L < 0 ? 15 : L;
 const range = L => L < 0 ? [-1e9, 1e9] : tubes[L].h;   // the wrist is a cut across the long axis, not a height
 const WP = data.wristPlane, wristSide = p => p[0] * WP.axis[0] + p[1] * WP.axis[1] + p[2] * WP.axis[2] - WP.c;
-const tubeGeo = geo.toNonIndexed();
-{
-  const n = data.F.length, labs = new Float32Array(n * 3), bary = new Float32Array(n * 3), dist = new Float32Array(n);
+// per-pixel tube picking needs each corner's height, all three corner labels and barycentric coordinates
+function pickGeo(g, d, label) {
+  const out = g.toNonIndexed(), I = g.getIndex().array, n = I.length;
+  const labs = new Float32Array(n * 3), bary = new Float32Array(n * 3), dist = new Float32Array(n);
   for (let f = 0; f < n; f += 3) for (let k = 0; k < 3; k++) {
-    dist[f + k] = data.d[data.F[f + k]];
-    for (let j = 0; j < 3; j++) labs[(f + k) * 3 + j] = slot(data.label[data.F[f + j]]);
+    dist[f + k] = d[I[f + k]];
+    for (let j = 0; j < 3; j++) labs[(f + k) * 3 + j] = slot(label[I[f + j]]);
     bary[(f + k) * 3 + k] = 1;
   }
-  tubeGeo.setAttribute("labs", new THREE.BufferAttribute(labs, 3));
-  tubeGeo.setAttribute("bary", new THREE.BufferAttribute(bary, 3));
-  tubeGeo.setAttribute("dist", new THREE.BufferAttribute(dist, 1));
+  out.setAttribute("labs", new THREE.BufferAttribute(labs, 3));
+  out.setAttribute("bary", new THREE.BufferAttribute(bary, 3));
+  out.setAttribute("dist", new THREE.BufferAttribute(dist, 1));
+  return out;
 }
+const tubeGeo = pickGeo(geo, data.d, data.label);
 const TU = {
   uR: { value: [...Array(16)].map((_, i) => new THREE.Vector2(...(i === 15 ? range(-1) : tubes[i] ? range(i) : [1e9, 1e9]))) },
   uC: { value: [...Array(16)].map((_, i) => { const c = tubeColor[i === 15 ? -1 : i] || tubeColor[-1]; return new THREE.Vector3(c.r, c.g, c.b); }) },
@@ -346,10 +354,11 @@ const PICK = `
         for (int j = 0; j < 3; j++) if (L[j] == L[i]) w += vB[j];
         if (w > best) { best = w; pick = L[i]; }
       }`;
+const GLSL = { uK: "uniform float uK;", uWs: "uniform float uWs;", uTop: "uniform float uTop[16];", uAB: "uniform vec2 uAB[16];" };
 const pickShader = (sh, uniforms, color) => {
   Object.assign(sh.uniforms, TU, uniforms);
   sh.vertexShader = sh.vertexShader.replace("#include <common>", PICK_V[0]).replace("#include <begin_vertex>", PICK_V[1]);
-  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", PICK_F).replace("#include <color_fragment>", PICK + color);
+  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", PICK_F + Object.keys(uniforms).map(k => GLSL[k] || "").join("")).replace("#include <color_fragment>", PICK + color);
 };
 const tubeMat = new THREE.MeshStandardMaterial({ roughness: 0.75 });
 tubeMat.onBeforeCompile = sh => pickShader(sh, {}, `
@@ -373,21 +382,26 @@ function tubeAt(hit) {
   return pick;
 }
 function paintTubes(hot = null) { TU.uHotT.value = hot === null ? -2 : slot(hot); }
-// glove coverage on the detailed mesh. glove.bin holds, per vertex: geodesic height, the height a finger sleeve stops at
-// (1e4 off the fingers), and when the knitout reaches it (0-1 of the passes). uK is how far the knitting has got.
-const GU = { uK: { value: 1 } };
-const gloveMat = new THREE.MeshStandardMaterial({ roughness: 0.9 });
-gloveMat.onBeforeCompile = sh => {
-  Object.assign(sh.uniforms, GU);
-  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float dist, cut, tau; varying float vD, vC, vT;")
-    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvD = dist; vC = cut; vT = tau;");
-  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uK; varying float vD, vC, vT;")
-    .replace("#include <color_fragment>", `
-      float w = max(fwidth(vD), 1e-3), wt = max(fwidth(vT), 1e-4);
-      float knit = (1.0 - smoothstep(-w, w, vD - vC)) * (1.0 - smoothstep(-wt, wt, vT - uK));
-      vec3 yarn = vec3(0.515, 0.0, 0.0) * (1.0 + 0.9 * (1.0 - smoothstep(0.0, 0.012, uK - vT)));  // the newest rows glow
-      diffuseColor.rgb = mix(vec3(0.58, 0.32, 0.22), yarn, knit);`);
+// glove coverage on the detailed mesh, per pixel: pick the tube as above, then it is covered below its sleeve top
+// (fingers) and once the knitout has reached that height. KNIT: each tube's passes in glove_bands.k, read off the
+// chart's needle spans (little, ring, middle, index, joins, thumb, palm, then the wrist rib).
+const KNIT = { 3: [0, 53], 2: [53, 106], 0: [106, 159], 1: [159, 212], 5: [212, 223], 6: [223, 274], 7: [274, 305], 4: [305, 358], 8: [358, 602], [-1]: [602, 726] };
+const GU = {
+  uK: { value: 1 }, uWs: { value: 1 },
+  uTop: { value: [...Array(16)].map((_, i) => { const t = tubes[i]; return !t ? 0 : t.tip ? t.h[0] + t.rounds * 10 / G.rows_per_cm : -t.h[1]; }) },   // negative: not a fingertip, no sleeve edge
+  uAB: { value: [...Array(16)].map((_, i) => new THREE.Vector2(...(KNIT[i === 15 ? -1 : i] || [0, 0]).map(x => x / 980))) },
 };
+const gloveMat = new THREE.MeshStandardMaterial({ roughness: 0.9 });
+gloveMat.onBeforeCompile = sh => pickShader(sh, GU, `
+      float w = max(fwidth(vD), 1e-3), cover = 1.0, f;
+      vec2 ab = uAB[pick];
+      if (pick == 15) f = clamp((uCut - dot(vP, uAx)) / uWs, 0.0, 1.0);    // the rib, knitted away from the palm
+      else { float top = abs(uTop[pick]); if (uTop[pick] > 0.0) cover = 1.0 - smoothstep(-w, w, vD - top); f = clamp((top - vD) / max(top - uR[pick].x, 1e-3), 0.0, 1.0); }
+      if (best < 0.0) cover = 1.0;   // no corner's tube holds this height: a sliver at a tube boundary, which is knitted
+      float tau = mix(ab.x, ab.y, f), wt = clamp(fwidth(tau), 1e-4, 2e-3);   // capped: knit times jump between tubes
+      float knit = cover * (1.0 - smoothstep(-wt, wt, tau - uK));
+      vec3 yarn = vec3(0.515, 0.0, 0.0) * (1.0 + 0.9 * (1.0 - smoothstep(0.0, 0.012, uK - tau)));  // the newest rows glow
+      diffuseColor.rgb = mix(vec3(0.58, 0.32, 0.22), yarn, knit);`);
 
 // geodesic height: a front rising from the wrist, contour lines every 5 mm
 const U = { uH: { value: 0 }, uHot: { value: -2 } };
@@ -454,7 +468,7 @@ const STEPS = [
     text: `<p>MediaPipe finds the hand, and its 21 keypoints prompt SAM 2.1, which tracks a mask through the whole orbit. A 2D Gaussian splat (gsplat) is then trained on the masked photos until it matches every camera.</p>
       <p class="note">It builds up from the 150 biggest splats to all 90,922.</p>`,
     anim(f) { objs.splat.children.forEach((p, k) => p.opacity = clamp01((f - k * 0.1) / 0.1)); } },
-  { key: "scan", title: "Scan", show: ["scan", "cams"], view: far, dur: 7000,
+  { key: "scan", title: "Scan", show: ["scan", "cams", "splat"], view: far, dur: 7000,
     facts: "splat depth → surface.ply<br>200,199 vertices · open at the wrist",
     text: `<p>Depth rendered from the splat at every camera is fused into a TSDF volume, giving the measured surface. Each patch shows up with the first camera that saw it.</p>`,
     anim(f) {
@@ -462,6 +476,8 @@ const STEPS = [
       objs.scan.geometry.setDrawRange(0, f > 0.9 ? Infinity : A.scanSteps[k] * 3);
       clip.constant = -A.far + 5;
       camOpacity(i => i === k ? 1 : i < k ? 0.3 : 0.08);
+      objs.splat.children.forEach(p => p.opacity = 1 - clamp01(f / 0.25));   // the splat fades as the scan builds
+      objs.splat.visible = f < 0.25;
     } },
   // on autoplay, look down the forearm so the wrist cut and the Poisson fill face the camera
   { key: "mesh", title: "Mesh", show: ["scan", "mesh"], view: near, tourView: { ...near, el: 0.5, az: Math.atan2(-A.axis[1], -A.axis[0]) }, dur: 8000,
@@ -545,6 +561,10 @@ function stopTour() { if (!tour) return; tour = false; $("tour").textContent = "
 $("tour").textContent = "❚❚ autoplay";
 $("panel").addEventListener("pointerdown", stopTour);
 
+// each object loads once; a stage that needs one still loading waits on the same promise
+const pending = {};
+const load = k => pending[k] ??= loaders[k]().then(o => { o.visible = false; objs[k] = o; scene.add(o); return o; });
+
 async function go(i) {
   if (i < 0 || i >= STEPS.length || i === cur) return;
   cur = i; stepStart = 0;
@@ -557,7 +577,7 @@ async function go(i) {
   tween = { t0: performance.now(), r0: off.length(), e0: Math.asin(off.z / off.length()), a0: Math.atan2(off.y, off.x), q0: controls.target.clone(), v: tour && s.tourView || s.view };
   for (const k of s.show) if (!objs[k]) {
     $("loading").textContent = "loading…";
-    objs[k] = await loaders[k](); scene.add(objs[k]);
+    await load(k);
     $("loading").textContent = "";
   }
   if (cur !== i) return;
@@ -702,7 +722,7 @@ renderer.setAnimationLoop(now => {
     camera.position.copy(controls.target).add(new THREE.Vector3(r * Math.cos(el) * Math.cos(az), r * Math.cos(el) * Math.sin(az), r * Math.sin(el)));
     if (t === 1) tween = null;
   }
-  if (now - lastTouch > 4000) controls.autoRotate = !(tour && STEPS[cur]?.tourView);   // hold the chosen angle
+  if (now - lastTouch > 4000) controls.autoRotate = true;
   if (cur >= 0 && stepStart) {
     const s = STEPS[cur], f = (now - stepStart) / s.dur;
     s.anim?.(clamp01(f));
@@ -716,7 +736,12 @@ renderer.setAnimationLoop(now => {
 camera.position.set(HAND.x + 700 * Math.cos(-0.9), HAND.y + 700 * Math.sin(-0.9), HAND.z + 600);
 controls.target.copy(HAND);
 // the first stage's clock starts once the splash lifts, not while it is still covering the page
-go(0).finally(() => { stepStart = 0; const start = () => { if (cur === 0 && !stepStart) stepStart = performance.now(); };
+// behind the splash: load every stage's objects and compile their shaders, so no stage hitches when it first appears
+go(0).then(async () => {
+  await Promise.race([Promise.all(Object.keys(loaders).map(load)), new Promise(r => setTimeout(r, 8000))]);
+  const vis = Object.values(objs).map(o => [o, o.visible]);
+  vis.forEach(([o]) => o.visible = true); renderer.compile(scene, camera); vis.forEach(([o, v]) => o.visible = v);
+}).finally(() => { stepStart = 0; const start = () => { if (cur === 0 && !stepStart) stepStart = performance.now(); };
   window.splashDone ? window.splashDone(start) : start(); });
 </script>
 </body>
