@@ -78,6 +78,10 @@ sizes them (10 % ease), places them on the needles and writes the program.
 `example/hand.ply` (carrier 1, stitch number 5) and came off clean; a fresh run can differ by a round or two.
 The finger joins come out a bit rough.
 
+| Back | Palm |
+|:---:|:---:|
+| <img src="docs/glove_back.jpg" width="300" alt="The knitted bands glove, back of the hand"> | <img src="docs/glove_palm.jpg" width="300" alt="The knitted bands glove, palm side"> |
+
 ## Setup
 
 Windows, Python 3.10, an NVIDIA GPU, the CUDA 12 toolkit and Visual Studio 2022 (C++ build tools).
