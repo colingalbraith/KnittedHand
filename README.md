@@ -32,11 +32,6 @@ your own hand.
 
 ## How it works
 
-```mermaid
-flowchart LR
-    A["📷 photos"] --> B["calib"] --> C["masks"] --> D["splat"] --> E["solid"] --> F["✋ hand.ply"] --> G["scan"] --> H["glove"] --> I["🧶 glove.k"]
-```
-
 1. **`hand/calib.py`**: camera positions in mm, from the checkerboard.
 2. **`hand/masks.py`**: hand outlines (MediaPipe + SAM 2.1).
 3. **`hand/splat.py`**: 2D Gaussian splats, fused into one surface.
