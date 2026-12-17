@@ -9,25 +9,20 @@ from pathlib import Path
 import numpy as np
 from knit_script.interpret_knit_script import knit_script_to_knitout
 
-MIN_DIGIT_LOOPS = 5   # per side: the narrowest finger tube
+EASE = 0.10                                        # fraction taken off every circumference
+LOOPS_PER_CM, ROWS_PER_CM = 60 / 15.5, 82 / 12.25  # relaxed gauge, on every other needle
+SLEEVE_CM, FINGER_RIB_CM, CUFF_RIB_CM = 3.0, 0.6, 4.0
+NARROW_EVERY = 2                                   # rounds between narrowings, at least
+MIN_DIGIT_LOOPS = 5                                # per side: the narrowest finger tube
 
 
-@dataclass
-class GloveSize:
-    ease: float = 0.10               # fraction taken off every circumference
-    sleeve_cm: float = 3.0
-    cuff_rib_cm: float = 4.0
-    narrow_every: int = 2            # rounds between narrowings, at least
-    loops_per_cm: float = 60 / 15.5  # gauge of the relaxed fabric on every other needle
-    rows_per_cm: float = 82 / 12.25
-    finger_rib_cm: float = 0.6       # rib at each finger's open end
+def _loops(girth_mm: float) -> float:
+    """Loops per side of a tube for a girth of the hand."""
+    return girth_mm / 10 * (1 - EASE) / 2 * LOOPS_PER_CM
 
-    def loops(self, girth_mm: float) -> float:
-        """Loops per side of a tube for a girth of the hand."""
-        return girth_mm / 10 * (1 - self.ease) / 2 * self.loops_per_cm
 
-    def rows(self, cm: float) -> int:
-        return int(round(cm * self.rows_per_cm))
+def _rows(cm: float) -> int:
+    return int(round(cm * ROWS_PER_CM))
 
 
 @dataclass
@@ -66,10 +61,6 @@ def tree(t: Tube) -> str:
     return t.name if t.is_digit else "(" + " ".join(tree(c) for c in t.children) + ")"
 
 
-def _odd(x: float, least: int = MIN_DIGIT_LOOPS) -> int:
-    return max(least, 2 * int(round((x - 1) / 2)) + 1)
-
-
 def _digit_circumference(arc) -> float:
     t = arc.h_hi - arc.heights[::-1]
     c = arc.circumference[::-1]
@@ -77,7 +68,7 @@ def _digit_circumference(arc) -> float:
     return float(np.median(c[mid] if mid.any() else c)) if len(c) else 0.0
 
 
-def narrowing_schedule(arc, loops: int, rounds: int, s: GloveSize, step: int = 2) -> list[int]:
+def narrowing_schedule(arc, loops: int, rounds: int, step: int) -> list[int]:
     """Rounds after which a tube narrows by `step` loops per side to follow the eased scan girth."""
     if len(arc.circumference) == 0:
         return []
@@ -85,13 +76,13 @@ def narrowing_schedule(arc, loops: int, rounds: int, s: GloveSize, step: int = 2
     c = np.asarray(arc.circumference, float)
     # tubes are knitted toward the wrist: round r is at height h_hi - (r + 0.5) / rounds * length
     girth_at = lambda r: float(np.interp(arc.h_hi - (r + 0.5) / rounds * arc.length, h, c))
-    target = [s.loops(girth_at(r)) for r in range(rounds)]
+    target = [_loops(girth_at(r)) for r in range(rounds)]
     for r in range(1, rounds):
         target[r] = min(target[r], target[r - 1])
-    out, current, last = [], loops, -s.narrow_every
+    out, current, last = [], loops, -NARROW_EVERY
     for r in range(rounds - 1):
         too_wide = current - target[r] >= step
-        rested = r - last >= s.narrow_every
+        rested = r - last >= NARROW_EVERY
         if too_wide and rested and current - step >= 2 * MIN_DIGIT_LOOPS:
             out.append(r + 1)
             current -= step
@@ -99,26 +90,27 @@ def narrowing_schedule(arc, loops: int, rounds: int, s: GloveSize, step: int = 2
     return out
 
 
-def tubes_from_analysis(an, s: GloveSize) -> Tube:
+def tubes_from_analysis(nodes, arcs) -> Tube:
     """Loops, rounds, narrowing and needles for every tube (digits get an odd number of loops)."""
     def build(nid: int, is_root: bool) -> Tube:
-        node, arc = an.nodes[nid], an.arcs[nid]
+        node, arc = nodes[nid], arcs[nid]
         parts = [build(c, False) for c in node.children]
-        full_length = max(2, s.rows(arc.length / 10))
+        full_length = max(2, _rows(arc.length / 10))
         if not parts:                                   # a digit: only a sleeve
-            loops = _odd(s.loops(_digit_circumference(arc)))
-            rounds = full_length if is_root else min(full_length, max(2, s.rows(s.sleeve_cm)))
+            loops = max(MIN_DIGIT_LOOPS, 2 * int(round((_loops(_digit_circumference(arc)) - 1) / 2)) + 1)
+            rounds = full_length if is_root else min(full_length, max(2, _rows(SLEEVE_CM)))
             return Tube(f"T{node.order}", loops, rounds)
         name = "J(" + ",".join(part.name for part in parts) + ")"
         t = Tube(name, sum(part.final_loops for part in parts), full_length, parts)
         # finger joins narrow at the right fold only, so the next tube can sit against it
         t.folds = "both" if is_root else "right"
-        t.narrow_after = narrowing_schedule(arc, t.loops, t.rounds, s, t.step)
+        t.narrow_after = narrowing_schedule(arc, t.loops, t.rounds, t.step)
         return t
 
-    if len(an.root.children) != 1:
+    top = next(n for n in nodes if n.kind == "root").children
+    if len(top) != 1:
         raise ValueError("scan does not reduce to a single cuff tube")
-    root = build(an.root.children[0], True)
+    root = build(top[0], True)
 
     def depth(t):
         return t.rounds + max((depth(c) for c in t.children), default=0)
@@ -285,13 +277,13 @@ def _bands(root: Tube):
     """Knuckles to wrist: seed, purl ridge, basket blocks, purl ridge, lattice diamonds."""
     top = _pattern_row(root)                              # the round the thumb joins on
     half_loop = (root.lo + root.hi) % 2 == 1              # palm centre falls between two loops
-    bw, bh = (6, 10) if half_loop else (5, 8)             # basket block, centred
+    bw, bh = (6, 10) if half_loop else (5, 8)
     room = root.rounds - 9
     block_rows = max(1, round((room - 20) / bh))
     while block_rows > 1 and room - bh * block_rows < 12:
         block_rows -= 1
     basket_end = 4 + bh * block_rows
-    h = room - bh * block_rows                            # diamond height
+    h = room - bh * block_rows
 
     def chart(col: float, row: int) -> bool:
         y = row - top
@@ -355,20 +347,14 @@ def _pattern_row(t: Tube) -> int:
     return max((_pattern_row(c) + c.rounds for c in t.children if not c.is_digit), default=0)
 
 
-def _round_lines(lo: int, hi: int, count: int, start: int, row0: int, col0: float, chart) -> list[str]:
-    if hi - lo + 1 >= 5:
-        return _chart_lines(lo, hi, count, start, chart, row0, col0)
-    return [f"\trounds_on({_needles(lo, hi)}, {count});"] if count else []
-
-
-def _tube_lines(t: Tube, s: GloveSize, col0: float, chart) -> list[str]:
+def _tube_lines(t: Tube, col0: float, chart) -> list[str]:
     """KnitScript for a tube and its parts, in knitting order."""
     if t.is_digit:
         lines = ["with Carrier as c1:{",                       # every digit starts with new yarn
                  f"\t// {t.name}: {t.loops} loops per side, needles {2 * t.lo - 1} to {2 * t.hi}, "
                  f"{t.rounds} rounds",
                  f"\tcast_on({_needles(t.lo, t.hi)});"]        # the cast-on ends with one plain round
-        rib = min(s.rows(s.finger_rib_cm), t.rounds - 1)
+        rib = min(_rows(FINGER_RIB_CM), t.rounds - 1)
         if rib:
             lines.append(f"\trib_rounds({rib}, {_rib_needles(t.lo, t.hi)});")
         if t.rounds - 1 - rib > 0:
@@ -376,7 +362,7 @@ def _tube_lines(t: Tube, s: GloveSize, col0: float, chart) -> list[str]:
         return lines
     lines = []
     for part in t.children:
-        lines += _tube_lines(part, s, col0, chart)
+        lines += _tube_lines(part, col0, chart)
         if part is not t.children[-1]:                         # the last part's yarn knits the join
             lines += [f"\t// {part.name} waits; its yarn is cut", "\tcut c1;\n}"]
     lines.append(f"\t// {t.name}: joined by knitting straight across, {t.loops} loops per side, {t.rounds} rounds")
@@ -386,7 +372,8 @@ def _tube_lines(t: Tube, s: GloveSize, col0: float, chart) -> list[str]:
     lo, hi, done = t.lo, t.hi, 0
     for r in t.narrow_after + [t.rounds]:
         if r > done:
-            lines += _round_lines(lo, hi, r - done, done, _pattern_row(t), col0, chart)
+            lines += (_chart_lines(lo, hi, r - done, done, chart, _pattern_row(t), col0) if hi - lo >= 4
+                      else [f"\trounds_on({_needles(lo, hi)}, {r - done});"])
             done = r
         if r == t.rounds:
             break
@@ -448,24 +435,15 @@ def _wrist_lines(left: int, right: int, rib_rounds: int) -> str:
 }}"""
 
 
-def program(root: Tube, s: GloveSize) -> str:
-    wrist = _wrist_lines(2 * root.final_lo, 2 * root.final_hi, max(2, s.rows(s.cuff_rib_cm)))
-    return "\n".join([LIBRARY, f"// tube tree: {tree(root)}", *_tube_lines(root, s, (root.lo + root.hi) / 2, _bands(root)), wrist]) + "\n"
-
-
-def compile_ks(ks_path: Path, out_k: Path) -> None:
-    """KnitScript -> knitout, with ;!knitout-2 first and Position Center."""
+def write_glove(root: Tube, out_k: Path) -> None:
+    """Write the KnitScript program (.ks) and compile it to knitout (.k), Position Center."""
+    wrist = _wrist_lines(2 * root.final_lo, 2 * root.final_hi, max(2, _rows(CUFF_RIB_CM)))
+    tubes = _tube_lines(root, (root.lo + root.hi) / 2, _bands(root))
+    ks = out_k.with_suffix(".ks")
+    ks.write_text("\n".join([LIBRARY, f"// tube tree: {tree(root)}", *tubes, wrist]) + "\n")
     for name in ("KnitScript Console", "KnitScript Warnings", "KnitScript Errors"):
         logging.getLogger(name).disabled = True
-    knit_script_to_knitout(str(ks_path), str(out_k), pattern_is_filename=True)
+    knit_script_to_knitout(str(ks), str(out_k), pattern_is_filename=True)
     lines = [";;Position: Center" if line.startswith(";;Position:") else line
              for line in out_k.read_text().splitlines() if line != ";!knitout-2"]
     out_k.write_text("\n".join([";!knitout-2"] + lines) + "\n")
-
-
-def write_glove(root: Tube, s: GloveSize, out_k: str | Path) -> None:
-    """Write the KnitScript program (.ks) and its knitout (.k)."""
-    out_k = Path(out_k)
-    ks_path = out_k.with_suffix(".ks")
-    ks_path.write_text(program(root, s))
-    compile_ks(ks_path, out_k)

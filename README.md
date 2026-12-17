@@ -151,6 +151,9 @@ git ignores it.
 | `VOXEL` | `src/solid.py` | `0.5` | Detail of the solid (mm) |
 | `SMOOTH` | `src/solid.py` | `1.25` | Smoothing (mm); `0` turns it off |
 | `GROW` | `src/solid.py` | `0.12` | Moves the smoothed surface back out (mm), so fingers keep their size |
+| `EASE` | `glove/glove.py` | `0.10` | Fraction taken off every circumference |
+| `LOOPS_PER_CM` `ROWS_PER_CM` | `glove/glove.py` | `3.87` `6.69` | Relaxed gauge, on every other needle |
+| `SLEEVE_CM` `FINGER_RIB_CM` `CUFF_RIB_CM` | `glove/glove.py` | `3` `0.6` `4` | Finger sleeve, finger rib, wrist rib (cm) |
 
 </details>
 

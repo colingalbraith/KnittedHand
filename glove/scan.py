@@ -36,16 +36,6 @@ class Arc:
         return self.h_hi - self.h_lo
 
 
-@dataclass
-class Analysis:
-    nodes: list[Node]
-    arcs: dict[int, Arc]
-
-    @property
-    def root(self) -> Node:
-        return next(n for n in self.nodes if n.kind == "root")
-
-
 def load(path: str, units_to_mm: float = 1.0, vertices: int = 8000):
     """Watertight mesh in mm, cleaned and decimated to about `vertices` vertices."""
     m = trimesh.load(path, process=False, force="mesh")
@@ -218,7 +208,7 @@ def merge_tree(d, F, active, min_persistence: float):
 
 
 def collapse_close_saddles(nodes, label, tol: float):
-    """Merge a saddle into its parent saddle when their heights differ by less than tol."""
+    """Merge a saddle into its parent saddle when their heights differ by less than tol (marked "dead")."""
     changed = True
     while changed:
         changed = False
@@ -234,16 +224,6 @@ def collapse_close_saddles(nodes, label, tol: float):
                 n.kind, n.children, n.parent = "dead", [], None
                 changed = True
                 break
-    out = [n for n in nodes if n.kind != "dead"]
-    remap = {n.id: i for i, n in enumerate(out)}
-    for n in out:
-        n.id = remap[n.id]
-        n.children = [remap[c] for c in n.children]
-        n.parent = remap[n.parent] if n.parent is not None else None
-    lut = -np.ones(len(nodes) + 1, np.int64)
-    for a, b in remap.items():
-        lut[a] = b
-    return out, np.where(label >= 0, lut[label], -1)
 
 
 def order_tips(nodes, label, V, frame):
@@ -310,19 +290,19 @@ def _median5(x):
 
 
 def analyze(V, F, wrist_trim: float = 12.0, min_digit_len: float = 12.0, saddle_tol: float = 4.0,
-            flip: bool = False) -> Analysis:
-    """The hand's tube tree and girths (mesh in mm)."""
+            flip: bool = False):
+    """The hand's tube tree and girths (mesh in mm): (nodes, {node id: Arc})."""
     V, F = np.asarray(V, float), np.asarray(F, np.int64)
     wrist, frame = find_wrist(V, F, wrist_trim, flip)
     d = geodesic_height(V, F, wrist)
     nodes, label = merge_tree(d, F, ~wrist, min_digit_len)
-    nodes, label = collapse_close_saddles(nodes, label, saddle_tol)
+    collapse_close_saddles(nodes, label, saddle_tol)
     order_tips(nodes, label, V, frame)
     levels, circ = girths(V, F, d, label, nodes)
     arcs = {}
     for n in nodes:
-        if n.kind != "root":
+        if n.kind not in ("root", "dead"):
             h_lo = nodes[n.parent].height if n.parent is not None else 0.0
             m = (levels > h_lo) & (levels <= n.height) & (circ[n.id] > 0)
             arcs[n.id] = Arc(float(h_lo), float(n.height), levels[m], _median5(circ[n.id][m]))
-    return Analysis(nodes, arcs)
+    return nodes, arcs
