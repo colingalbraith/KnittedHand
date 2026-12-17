@@ -559,7 +559,10 @@ addEventListener("keydown", e => { if (e.key === "ArrowRight") { stopTour(); go(
 function startTour() { tour = true; $("tour").textContent = "❚❚ autoplay"; stepStart = performance.now(); }
 function stopTour() { if (!tour) return; tour = false; $("tour").textContent = "▶ autoplay"; $("prog").style.width = 0; }
 $("tour").textContent = "❚❚ autoplay";
-$("panel").addEventListener("pointerdown", stopTour);
+// scrolling the panel keeps autoplay going; only its controls (play, sliders, links) take over
+$("panel").addEventListener("pointerdown", e => { if (e.target.closest("button, input, a")) stopTour(); });
+let panelTouch = -1e9;
+for (const ev of ["touchstart", "touchmove", "wheel"]) $("panel").addEventListener(ev, () => panelTouch = performance.now(), { passive: true });
 
 // each object loads once; a stage that needs one still loading waits on the same promise
 const pending = {};
@@ -573,6 +576,7 @@ async function go(i) {
   nav.querySelectorAll("[data-i]").forEach(b => b.classList.toggle("on", +b.dataset.i === i));
   const cut = s.text.indexOf("</p>") + 4;  // intro paragraph | interactive part
   $("panel").innerHTML = `<div class="pa"><div class="idx">0${i + 1} / 0${STEPS.length}</div><h2>${s.title}</h2><div class="facts">${s.facts}</div>${s.text.slice(0, cut)}</div><div class="pb">${s.text.slice(cut)}</div>`;
+  $("panel").scrollTop = 0;
   const off = camera.position.clone().sub(controls.target);
   tween = { t0: performance.now(), r0: off.length(), e0: Math.asin(off.z / off.length()), a0: Math.atan2(off.y, off.x), q0: controls.target.clone(), v: tour && s.tourView || s.view };
   for (const k of s.show) if (!objs[k]) {
@@ -727,6 +731,13 @@ renderer.setAnimationLoop(now => {
     const s = STEPS[cur], f = (now - stepStart) / s.dur;
     s.anim?.(clamp01(f));
     if (tour) { $("prog").style.width = clamp01(f) * 100 + "%"; if (f >= 1) go((cur + 1) % STEPS.length); }
+    // on autoplay, a panel taller than its box (phones) scrolls itself down to the chart / tree as the stage goes on,
+    // unless the reader has just scrolled it themselves
+    const P = $("panel"), max = P.scrollHeight - P.clientHeight;
+    if (tour && max > 4 && now - panelTouch > 3000) {
+      const x = clamp01((f - 0.15) / 0.35), want = max * x * x * (3 - 2 * x);
+      if (Math.abs(want - P.scrollTop) > 0.5) P.scrollTop += (want - P.scrollTop) * 0.08;
+    }
   }
   controls.update();
   const g = HAND.clone().project(camera);  // keep the glow behind the hand
