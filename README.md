@@ -91,6 +91,8 @@ Print a [calib.io](https://calib.io/pages/camera-calibration-pattern-generator) 
 7.5 mm each. Rest the fingertips on the middle of it and take about 80 photos in one smooth circle around the hand
 (developed with a Pixel 9 Pro XL's ultrawide camera, one photo every 0.5 s).
 
+<img src="assets/capture.gif" width="480" alt="Camera positions circling the hand on the board">
+
 <details>
 <summary><b>Settings</b></summary>
 
