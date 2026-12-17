@@ -1,5 +1,4 @@
-"""Tube tree -> sizes, needles, KnitScript program -> knitout for a fingerless glove.
-Each loop k sits on f(2k) / b(2k - 1), so it always faces an empty needle for transfers."""
+"""Tube tree -> KnitScript -> knitout for a fingerless glove. Loop k sits on f(2k) / b(2k - 1), facing an empty needle."""
 from __future__ import annotations
 
 import logging
