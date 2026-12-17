@@ -27,7 +27,6 @@ def _rows(cm: float) -> int:
 
 @dataclass
 class Tube:
-    name: str
     loops: int               # per side
     rounds: int
     children: list["Tube"] = field(default_factory=list)
@@ -95,9 +94,8 @@ def tubes_from_analysis(nodes, arcs) -> Tube:
         if not parts:                                   # a digit: only a sleeve
             loops = max(MIN_DIGIT_LOOPS, 2 * int(round((_loops(_digit_circumference(arc)) - 1) / 2)) + 1)
             rounds = full_length if is_root else min(full_length, max(2, _rows(SLEEVE_CM)))
-            return Tube(f"T{node.order}", loops, rounds)
-        name = "J(" + ",".join(part.name for part in parts) + ")"
-        t = Tube(name, sum(part.final_loops for part in parts), full_length, parts)
+            return Tube(loops, rounds)
+        t = Tube(sum(part.final_loops for part in parts), full_length, parts)
         # finger joins narrow at the right fold only, so the next tube can sit against it
         t.folds = "both" if is_root else "right"
         t.narrow_after = narrowing_schedule(arc, t.loops, t.rounds, t.step)
@@ -134,7 +132,7 @@ def place(root: Tube) -> None:
             for c in t.children:
                 go(c)
             t.lo, t.hi = t.children[0].final_lo, t.children[-1].final_hi
-            assert t.hi - t.lo + 1 == t.loops, t.name
+            assert t.hi - t.lo + 1 == t.loops
         nxt[0] = t.final_hi + 1
     go(root)
 
@@ -356,7 +354,7 @@ def _tube_lines(t: Tube, col0: float, chart) -> list[str]:
         else:
             lines.append(f"\tnarrow_right({2 * hi}, {2 * hi - 1});")
             hi -= 1
-    assert (lo, hi) == (t.final_lo, t.final_hi), t.name
+    assert (lo, hi) == (t.final_lo, t.final_hi)
     return lines
 
 
