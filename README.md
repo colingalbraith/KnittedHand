@@ -32,10 +32,8 @@ This rebuilds the example hand from its 80 photos and writes `hand.ply`, `hand.o
 `hand_scan.ply` (the measured surface) to `output\`. For your own hand, pass your own photo folder. To just look
 at a result, open [`example/hand.ply`](example/hand.ply) in MeshLab or Blender.
 
-The example photos are blurred everywhere except the checkerboard and the hand, since the room had other people in
-it; 11 photos where step 1 can't use the board are blurred whole. The blur changes how much of the board OpenCV
-finds in a few photos, so step 1 uses 61 of the 80 (69 with the unblurred originals); the hand comes out typically
-within 0.25 mm of the one the originals give.
+The example photos are blurred except the board and the hand (others were in the room). Step 1 uses 61 of them
+(69 unblurred); the hand stays within about 0.25 mm of the unblurred result.
 
 ## How it works
 
@@ -64,9 +62,9 @@ surface measured (1% filled in, 5% flat cuts). About 7½ minutes on an RTX 3080,
 
 ## Glove
 
-`glove/` turns the hand mesh into a fingerless glove with a knit/purl bands pattern for a Shima Seiki SWG091N2
-(15 gauge): `output/glove.ks` (KnitScript) and `output/glove.k` (knitout). It needs its own Python 3.12–3.13
-environment:
+`glove/` turns the hand mesh into a fitted fingerless glove with a knit/purl bands pattern for a Shima Seiki
+SWG091N2 (15 gauge): `output/glove.ks` (KnitScript) and `output/glove.k` (knitout). It needs its own Python
+3.12–3.13 environment:
 
 ```bash
 python -m venv .venv-glove
@@ -74,13 +72,11 @@ python -m venv .venv-glove
 .venv-glove/bin/python glove/run.py example/hand.ply
 ```
 
-1. **`glove/scan.py`** finds the wrist and reads the hand as a tree of tubes (fingers, joins, palm) with their girths.
-2. **`glove/glove.py`** sizes every tube (10 % ease), places it on the needles, writes the KnitScript program and
-   compiles it to knitout.
-
-[`example/glove_bands.ks`](example/glove_bands.ks) and [`.k`](example/glove_bands.k) were knitted from
-`example/hand.ply` and came off clean (carrier 1, stitch number 5). A fresh run can differ from them by a round or
-two, from small numerical differences between machines. Where the fingers join, the fabric is a bit rough.
+**`glove/scan.py`** reads the hand as a tree of tubes (fingers, joins, palm) with their girths; **`glove/glove.py`**
+sizes them (10 % ease), places them on the needles and writes the program.
+[`example/glove_bands.ks`](example/glove_bands.ks) / [`.k`](example/glove_bands.k) were knitted from
+`example/hand.ply` (carrier 1, stitch number 5) and came off clean; a fresh run can differ by a round or two.
+The finger joins come out a bit rough.
 
 ## Setup
 
@@ -173,16 +169,7 @@ git ignores it.
 
 ## Citation
 
-If you use KnittedHand, please cite it (GitHub's **Cite this repository** button gives other formats):
-
-```bibtex
-@software{knittedhand,
-  author = {colingalbraith},
-  title  = {KnittedHand: Phone Photos to a Watertight, To-Scale 3D Hand Mesh},
-  year   = {2026},
-  url    = {https://github.com/colingalbraith/KnittedHand}
-}
-```
+If you use KnittedHand, please cite it: GitHub's **Cite this repository** button gives BibTeX and other formats.
 
 ## License
 

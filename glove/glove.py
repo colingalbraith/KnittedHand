@@ -9,18 +9,18 @@ from pathlib import Path
 import numpy as np
 from knit_script.interpret_knit_script import knit_script_to_knitout
 
-MIN_DIGIT_LOOPS = 5   # the smallest finger tube: 5 loops per side (10 needles)
+MIN_DIGIT_LOOPS = 5   # per side: the narrowest finger tube
 
 
 @dataclass
 class GloveSize:
     ease: float = 0.10               # fraction taken off every circumference
-    sleeve_cm: float = 3.0           # finger and thumb sleeves
+    sleeve_cm: float = 3.0
     cuff_rib_cm: float = 4.0
-    narrow_every: int = 2            # at most one narrowing every this many rounds
+    narrow_every: int = 2            # rounds between narrowings, at least
     loops_per_cm: float = 60 / 15.5  # gauge of the relaxed fabric on every other needle
     rows_per_cm: float = 82 / 12.25
-    finger_rib_cm: float = 0.6       # rib at the open end of every finger and thumb sleeve
+    finger_rib_cm: float = 0.6       # rib at each finger's open end
 
     def loops(self, girth_mm: float) -> float:
         """Loops per side of a tube for a girth of the hand."""
@@ -36,10 +36,10 @@ class Tube:
     loops: int               # per side
     rounds: int
     children: list["Tube"] = field(default_factory=list)
-    lo: int = 0              # first and last loop number on the bed (1-based)
+    lo: int = 0              # first and last loop on the bed (1-based)
     hi: int = 0
-    narrow_after: list[int] = field(default_factory=list)   # rounds after which the tube narrows
-    folds: str = "both"      # narrows at "both" folds (the palm) or the "right" one (finger joins)
+    narrow_after: list[int] = field(default_factory=list)
+    folds: str = "both"      # "both" (palm) or "right" (finger joins)
 
     @property
     def is_digit(self) -> bool:
@@ -105,7 +105,7 @@ def tubes_from_analysis(an, s: GloveSize) -> Tube:
         node, arc = an.nodes[nid], an.arcs[nid]
         parts = [build(c, False) for c in node.children]
         full_length = max(2, s.rows(arc.length / 10))
-        if not parts:                                   # a digit: a sleeve, not its full length
+        if not parts:                                   # a digit: only a sleeve
             loops = _odd(s.loops(_digit_circumference(arc)))
             rounds = full_length if is_root else min(full_length, max(2, s.rows(s.sleeve_cm)))
             return Tube(f"T{node.order}", loops, rounds)
@@ -284,14 +284,14 @@ def _diamond(col: float, row: float, w: float, h: float) -> float:
 def _bands(root: Tube):
     """Knuckles to wrist: seed, purl ridge, basket blocks, purl ridge, lattice diamonds."""
     top = _pattern_row(root)                              # the round the thumb joins on
-    half_loop = (root.lo + root.hi) % 2 == 1              # the middle of the palm is between two loops
-    bw, bh = (6, 10) if half_loop else (5, 8)             # a block that is centred on the middle
-    room = root.rounds - 9                                # rounds for blocks and diamonds
+    half_loop = (root.lo + root.hi) % 2 == 1              # palm centre falls between two loops
+    bw, bh = (6, 10) if half_loop else (5, 8)             # basket block, centred
+    room = root.rounds - 9
     block_rows = max(1, round((room - 20) / bh))
     while block_rows > 1 and room - bh * block_rows < 12:
         block_rows -= 1
-    basket_end = 4 + bh * block_rows                      # rounds counted from the thumb join
-    h = room - bh * block_rows                            # the height of a diamond
+    basket_end = 4 + bh * block_rows
+    h = room - bh * block_rows                            # diamond height
 
     def chart(col: float, row: int) -> bool:
         y = row - top
@@ -351,12 +351,11 @@ def _chart_lines(lo: int, hi: int, count: int, start: int, chart, row0: int, col
 
 
 def _pattern_row(t: Tube) -> int:
-    """The chart row a join starts on: rows count from the first finger join."""
+    """The chart row a join starts on, counted from the first finger join."""
     return max((_pattern_row(c) + c.rounds for c in t.children if not c.is_digit), default=0)
 
 
 def _round_lines(lo: int, hi: int, count: int, start: int, row0: int, col0: float, chart) -> list[str]:
-    """KnitScript for `count` rounds of a join on loops lo..hi, from the join's round `start`."""
     if hi - lo + 1 >= 5:
         return _chart_lines(lo, hi, count, start, chart, row0, col0)
     return [f"\trounds_on({_needles(lo, hi)}, {count});"] if count else []
@@ -450,7 +449,6 @@ def _wrist_lines(left: int, right: int, rib_rounds: int) -> str:
 
 
 def program(root: Tube, s: GloveSize) -> str:
-    """The whole KnitScript program."""
     wrist = _wrist_lines(2 * root.final_lo, 2 * root.final_hi, max(2, s.rows(s.cuff_rib_cm)))
     return "\n".join([LIBRARY, f"// tube tree: {tree(root)}", *_tube_lines(root, s, (root.lo + root.hi) / 2, _bands(root)), wrist]) + "\n"
 
