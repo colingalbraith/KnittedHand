@@ -34,17 +34,15 @@ your own hand.
 
 ```mermaid
 flowchart LR
-    A["📷 ~80 photos"] --> B["calib.py<br/>camera positions (mm)"]
-    B --> C["masks.py<br/>hand outlines"]
-    C --> D["splat.py<br/>2D Gaussian splatting"]
-    D --> E["solid.py<br/>cut · fill · smooth · close"]
-    E --> F["✋ hand.ply / .obj / .stl"]
+    A["📷 photos"] --> B["calib"] --> C["masks"] --> D["splat"] --> E["solid"] --> F["✋ hand.ply"] --> G["scan"] --> H["glove"] --> I["🧶 glove.k"]
 ```
 
-1. **`src/calib.py`** solves the lens and every camera position in mm from the checkerboard under the hand.
-2. **`src/masks.py`** outlines the hand in every photo (MediaPipe + SAM 2.1).
-3. **`src/splat.py`** fits 2D Gaussian splats and fuses their depth into one surface.
-4. **`src/solid.py`** cuts at the wrist and board, fills holes, smooths and closes the mesh.
+1. **`src/calib.py`**: camera positions in mm, from the checkerboard.
+2. **`src/masks.py`**: hand outlines (MediaPipe + SAM 2.1).
+3. **`src/splat.py`**: 2D Gaussian splats, fused into one surface.
+4. **`src/solid.py`**: cut, fill, smooth and close into `hand.ply`.
+5. **`glove/scan.py`**: the hand as a tree of tubes (fingers, joins, palm) with their girths.
+6. **`glove/glove.py`**: sizes (10 % ease), needles, KnitScript (`.ks`) and knitout (`.k`).
 
 | Measured surface | Filled in | Watertight solid |
 |:---:|:---:|:---:|
@@ -66,8 +64,6 @@ python -m venv .venv-glove
 .venv-glove/bin/python glove/run.py example/hand.ply
 ```
 
-**`glove/scan.py`** reads the hand as a tree of tubes (fingers, joins, palm) with their girths; **`glove/glove.py`**
-sizes them (10 % ease), places them on the needles and writes the program.
 [`example/glove_bands.ks`](example/glove_bands.ks) / [`.k`](example/glove_bands.k) were knitted from
 `example/hand.ply` (carrier 1, stitch number 5) and came off clean; a fresh run can differ by a round or two.
 The finger joins come out a bit rough.
