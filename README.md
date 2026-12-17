@@ -1,14 +1,14 @@
 <div align="center">
 
 # 🧶 KnittedHand 🧶
-### Phone Photos → Watertight, To-Scale 3D Hand Mesh
+### Phone Photos → Watertight, To-Scale 3D Hand Mesh → Fitted Knitted Glove
 
 <img src="docs/turntable.gif" width="353" alt="The example result, example/hand.ply, turning">
 
 </div>
 
 **KnittedHand** turns about 80 phone photos of a hand into a watertight 3D mesh of the hand and wrist, in real
-millimetres. It is the starting point for knitting a glove that fits that hand.
+millimetres, then into a machine-knitting program for a fingerless glove that fits it (see [Glove](#glove)).
 
 ![Python](https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.5.1-EE4C2C?logo=pytorch&logoColor=white)
@@ -62,6 +62,26 @@ flowchart LR
 surface measured (1% filled in, 5% flat cuts). About 7½ minutes on an RTX 3080, most of it in step 3. Each step caches its results in
 `output\work\`, so one step can be re-run on its own, e.g. `python src\solid.py`.
 
+## Glove
+
+`glove/` turns the hand mesh into a fingerless glove with a knit/purl bands pattern for a Shima Seiki SWG091N2
+(15 gauge): `output/glove.ks` (KnitScript) and `output/glove.k` (knitout). It needs its own Python 3.12–3.13
+environment:
+
+```bash
+python -m venv .venv-glove
+.venv-glove/bin/python -m pip install -r glove/requirements.txt
+.venv-glove/bin/python glove/run.py example/hand.ply
+```
+
+1. **`glove/scan.py`** finds the wrist and reads the hand as a tree of tubes (fingers, joins, palm) with their girths.
+2. **`glove/glove.py`** sizes every tube (10 % ease), places it on the needles, writes the KnitScript program and
+   compiles it to knitout.
+
+[`example/glove_bands.ks`](example/glove_bands.ks) and [`.k`](example/glove_bands.k) were knitted from
+`example/hand.ply` and came off clean (carrier 1, stitch number 5). A fresh run can differ from them by a round or
+two, from small numerical differences between machines. Where the fingers join, the fabric is a bit rough.
+
 ## Setup
 
 Windows, Python 3.10, an NVIDIA GPU, the CUDA 12 toolkit and Visual Studio 2022 (C++ build tools).
@@ -104,9 +124,15 @@ KnittedHand/
 │   ├── masks.py        2 · hand outlines (MediaPipe + SAM 2.1)
 │   ├── splat.py        3 · 2D Gaussian splatting + depth fusion
 │   └── solid.py        4 · cut, fill, smooth, close
+├── glove/
+│   ├── run.py          hand mesh → glove
+│   ├── scan.py         tube tree and girths
+│   ├── glove.py        sizes, needles, KnitScript, knitout
+│   └── requirements.txt
 ├── example/
 │   ├── photos/         80 photos (blurred except the board and hand)
-│   └── hand.ply        what run.py makes from them
+│   ├── hand.ply        what run.py makes from them
+│   └── glove_bands.*   the glove knitted from it
 ├── docs/               README images
 ├── requirements.txt
 ├── CITATION.cff

@@ -1,4 +1,4 @@
-.venv/
+.venv*/
 __pycache__/
 
 # Written by run.py: results, the step cache (work/) and the downloaded MediaPipe model

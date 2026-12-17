@@ -1,0 +1,10 @@
+# Python 3.12-3.13 (knit-script), a separate environment from the hand scan: see README.md.
+numpy==2.5.5
+scipy==1.18.1
+trimesh==5.2.5
+libigl==2.6.3
+fast_simplification==0.2.0
+knit-script==0.2.1
+knitout-interpreter==0.1.8
+virtual-knitting-machine==0.0.31
+knit-graphs==0.1.4
