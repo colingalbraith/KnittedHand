@@ -81,10 +81,12 @@
   .play { display: flex; gap: 14px; align-items: center; margin: 4px 0 10px; } .play input { margin: 0; } .play button { white-space: nowrap; }
   .play button { font: inherit; font-size: 12px; background: none; color: var(--ink); border: 0; padding: 0; cursor: pointer; min-width: 44px; text-align: left; }
   .play button:hover { color: var(--yarn); }
-  #chart { width: 100%; height: 280px; image-rendering: pixelated; display: block; }
+  #chart { width: 100%; height: clamp(130px, 26vh, 280px); image-rendering: pixelated; display: block; }
   .legend { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 11px; color: var(--mute); margin: 8px 0 10px; }
   .legend i { box-shadow: 0 0 0 1px rgba(255,255,255,.35); display: inline-block; width: 8px; height: 8px; margin-right: 6px; }
   .pics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pics img { width: 100%; height: clamp(110px, 20vh, 190px); object-fit: contain; object-position: bottom;
+              -webkit-mask-image: linear-gradient(to bottom, #000 65%, transparent); mask-image: linear-gradient(to bottom, #000 65%, transparent); }
   #tree { width: 100%; display: block; margin: 2px 0 6px; overflow: visible; }
   #tree .ax { font: 9px var(--mono); fill: var(--mute); } #tree .fr { fill: var(--ink); }
   #tree .grid { stroke: rgba(239,233,223,.08); } #tree .br { fill: none; stroke-width: 2.5; }
@@ -268,6 +270,13 @@ const loaders = {
   },
   scan: () => plyMesh("scan.ply", { clippingPlanes: [clip] }),
   mesh: () => plyMesh("mesh.ply"),
+  glove: async () => {
+    const [g, buf] = await Promise.all([new PLYLoader().loadAsync("mesh.ply"), (await fetch("glove.bin")).arrayBuffer()]);
+    g.computeVertexNormals();
+    const ib = new THREE.InterleavedBuffer(new Float32Array(buf), 3);
+    ["dist", "cut", "tau"].forEach((k, i) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(ib, 1, i)));
+    return new THREE.Mesh(g, gloveMat);
+  },
   cams: async () => {
     const grp = new THREE.Group(), [W, H] = data.size, f = data.K[0][0], cx = data.K[0][2], cy = data.K[1][2], D = 16;
     const corners = [[0, 0], [W, 0], [W, H], [0, H]].map(([u, v]) => new THREE.Vector3((u - cx) / f * D, (v - cy) / f * D, D));
@@ -364,23 +373,21 @@ function tubeAt(hit) {
   return pick;
 }
 function paintTubes(hot = null) { TU.uHotT.value = hot === null ? -2 : slot(hot); }
-// glove coverage, cut per pixel at a height: the whole cuff, palm and joins, a sleeve of `rounds` rows on each finger
-const gloveGeo = new THREE.BufferGeometry();
-gloveGeo.setAttribute("position", geo.getAttribute("position")); gloveGeo.setAttribute("normal", geo.getAttribute("normal"));
-gloveGeo.setIndex(geo.getIndex());
-gloveGeo.setAttribute("dist", new THREE.Float32BufferAttribute(data.d, 1));
-gloveGeo.setAttribute("cut", new THREE.Float32BufferAttribute(data.label.map(L => {
-  const t = tubes[L]; return t?.tip ? t.h[0] + t.rounds * 10 / G.rows_per_cm : 1e4; }), 1));
-const gloveMat = new THREE.MeshStandardMaterial({ roughness: 0.95 });
+// glove coverage on the detailed mesh. glove.bin holds, per vertex: geodesic height, the height a finger sleeve stops at
+// (1e4 off the fingers), and when the knitout reaches it (0-1 of the passes). uK is how far the knitting has got.
+const GU = { uK: { value: 1 } };
+const gloveMat = new THREE.MeshStandardMaterial({ roughness: 0.9 });
 gloveMat.onBeforeCompile = sh => {
-  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float dist, cut; varying float vD, vC;")
-    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvD = dist; vC = cut;");
-  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vD, vC;")
+  Object.assign(sh.uniforms, GU);
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float dist, cut, tau; varying float vD, vC, vT;")
+    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvD = dist; vC = cut; vT = tau;");
+  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uK; varying float vD, vC, vT;")
     .replace("#include <color_fragment>", `
-      float e = vD - vC, w = max(fwidth(vD), 1e-3);
-      diffuseColor.rgb = mix(vec3(0.515, 0.0, 0.0), vec3(0.58, 0.32, 0.22), smoothstep(-w, w, e));`);
+      float w = max(fwidth(vD), 1e-3), wt = max(fwidth(vT), 1e-4);
+      float knit = (1.0 - smoothstep(-w, w, vD - vC)) * (1.0 - smoothstep(-wt, wt, vT - uK));
+      vec3 yarn = vec3(0.515, 0.0, 0.0) * (1.0 + 0.9 * (1.0 - smoothstep(0.0, 0.012, uK - vT)));  // the newest rows glow
+      diffuseColor.rgb = mix(vec3(0.58, 0.32, 0.22), yarn, knit);`);
 };
-const gloveMesh = new THREE.Mesh(gloveGeo, gloveMat);
 
 // geodesic height: a front rising from the wrist, contour lines every 5 mm
 const U = { uH: { value: 0 }, uHot: { value: -2 } };
@@ -408,8 +415,8 @@ for (const n of data.nodes) if (n.kind !== "root") {
   s.position.set(...n.p); s.renderOrder = 3; s.userData.h = n.h;
   markers.add(s);
 }
-Object.assign(objs, { tubes: tubeMesh, glove: gloveMesh, geo: geoMesh, markers });
-scene.add(tubeMesh, gloveMesh, geoMesh, markers);
+Object.assign(objs, { tubes: tubeMesh, geo: geoMesh, markers });
+scene.add(tubeMesh, geoMesh, markers);
 
 // girth ring: the level set of geodesic height h, length summed per tube
 const ringGeo = new THREE.BufferGeometry();
@@ -593,7 +600,7 @@ const setup = {
   glove() {
     const ps = $("ps"); ps.max = chart.rows.length;
     let playing = false, n = chart.rows.length, last = performance.now();
-    const draw = () => { ps.value = n; ps.style.setProperty("--p", n / chart.rows.length * 100 + "%"); chart.draw(n); $("pn").textContent = `pass ${Math.floor(n)} / ${chart.rows.length} · ${chart.knitsUpTo(n).toLocaleString()} knits`; };
+    const draw = () => { GU.uK.value = n / chart.rows.length; ps.value = n; ps.style.setProperty("--p", n / chart.rows.length * 100 + "%"); chart.draw(n); $("pn").textContent = `pass ${Math.floor(n)} / ${chart.rows.length} · ${chart.knitsUpTo(n).toLocaleString()} knits`; };
     const label = () => $("pb").textContent = playing ? "❚❚ pause" : "▶ play";
     $("pb").onclick = () => { playing = !playing; if (playing && n >= chart.rows.length) n = 0; label(); };
     ps.oninput = () => { n = +ps.value; playing = false; label(); draw(); };
