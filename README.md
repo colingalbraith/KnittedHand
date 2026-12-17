@@ -119,10 +119,6 @@ Print a [calib.io](https://calib.io/pages/camera-calibration-pattern-generator) 
 
 </details>
 
-## Citation
-
-If you use KnittedHand, please cite it: GitHub's **Cite this repository** button gives BibTeX and other formats.
-
 ## License
 
 [PolyForm Noncommercial 1.0.0](LICENSE.md): free for research, teaching and personal projects, keeping the
