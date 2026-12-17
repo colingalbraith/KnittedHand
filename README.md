@@ -123,19 +123,6 @@ Print a [calib.io](https://calib.io/pages/camera-calibration-pattern-generator) 
 
 </details>
 
-<details>
-<summary><b>References</b></summary>
-
-1. Z. Zhang (2000). [*A Flexible New Technique for Camera Calibration*](https://doi.org/10.1109/34.888718). IEEE TPAMI 22(11).
-2. F. Zhang et al. (2020). [*MediaPipe Hands: On-device Real-time Hand Tracking*](https://arxiv.org/abs/2006.10214). arXiv:2006.10214.
-3. N. Ravi et al. (2024). [*SAM 2: Segment Anything in Images and Videos*](https://arxiv.org/abs/2408.00714). arXiv:2408.00714.
-4. B. Huang et al. (2024). [*2D Gaussian Splatting for Geometrically Accurate Radiance Fields*](https://doi.org/10.1145/3641519.3657428). SIGGRAPH 2024.
-5. V. Ye et al. (2024). [*gsplat: An Open-Source Library for Gaussian Splatting*](https://arxiv.org/abs/2409.06765). arXiv:2409.06765.
-6. B. Curless and M. Levoy (1996). [*A Volumetric Method for Building Complex Models from Range Images*](https://doi.org/10.1145/237170.237269). SIGGRAPH '96.
-7. M. Kazhdan, M. Bolitho and H. Hoppe (2006). [*Poisson Surface Reconstruction*](https://doi.org/10.2312/SGP/SGP06/061-070). SGP 2006.
-
-</details>
-
 ## Citation
 
 If you use KnittedHand, please cite it: GitHub's **Cite this repository** button gives BibTeX and other formats.
