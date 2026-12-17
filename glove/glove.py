@@ -121,7 +121,6 @@ def tubes_from_analysis(nodes, arcs) -> Tube:
 
 
 def place(root: Tube) -> None:
-    """Needles, left to right in knitting order."""
     nxt = [1]
 
     def go(t):
@@ -324,7 +323,6 @@ def _pattern_row(t: Tube) -> int:
 
 
 def _tube_lines(t: Tube, col0: float, chart) -> list[str]:
-    """KnitScript for a tube and its parts, in knitting order."""
     if t.is_digit:
         lines = ["with Carrier as c1:{",                       # every digit starts with new yarn
                  f"\tcast_on({_needles(t.lo, t.hi)});"]        # the cast-on ends with one plain round

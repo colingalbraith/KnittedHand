@@ -37,8 +37,7 @@ def triangulate(cams, keypoints, j):
 
 
 def wrist_cut(S, cams, keypoints):
-    """Point on the cut WRIST_MARGIN mm past the wrist and the forearm direction. The wrist comes from
-    triangulating MediaPipe's keypoints; the forearm runs from it toward the centre of the scanned arm (S)."""
+    """Point WRIST_MARGIN mm past the triangulated wrist, and the forearm direction (toward the scanned arm)."""
     wrist = triangulate(cams, keypoints, WRIST)
     r = np.linalg.norm(S - wrist, axis=1)
     arm = S[(r > 15) & (r < 60) & ((S - wrist) @ (wrist - triangulate(cams, keypoints, KNUCKLE)) > 0)]
@@ -47,7 +46,6 @@ def wrist_cut(S, cams, keypoints):
 
 
 def count_holes(mesh):
-    """Number of open boundary loops."""
     T, n = np.asarray(mesh.triangles), len(mesh.vertices)
     e = np.sort(np.r_[T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]], axis=1)
     edges, uses = np.unique(e, axis=0, return_counts=True)
