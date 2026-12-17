@@ -1,8 +1,6 @@
-"""Hand mesh -> fingerless glove with the bands pattern for a Shima Seiki SWG091N2: output/glove.ks (KnitScript)
-and output/glove.k (knitout).
+"""Hand mesh -> fingerless glove (bands pattern) for a Shima Seiki SWG091N2: output/glove.ks and glove.k.
 
-    python glove/run.py <hand mesh in mm>      e.g. example/hand.ply
-"""
+    python glove/run.py <hand mesh in mm>      e.g. example/hand.ply"""
 import sys
 import warnings
 from pathlib import Path

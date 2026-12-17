@@ -1,8 +1,6 @@
-"""Photos of a hand resting on the calib.io board -> watertight metric hand mesh: output/hand.ply / .obj / .stl (mm,
-board at z = 0) and output/hand_scan.ply (the measured surface before hole filling).
+"""Photos of a hand on the calib.io board -> watertight hand mesh in mm: output/hand.ply / .obj / .stl.
 
-    python hand/run.py <photo folder>      e.g. example/photos
-"""
+    python hand/run.py <photo folder>      e.g. example/photos"""
 import shutil
 import subprocess
 import sys
